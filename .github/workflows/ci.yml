@@ -6,6 +6,28 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: restaurant
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL_MIGRATE: postgresql://app:app@localhost:5432/restaurant
+      DATABASE_URL: postgresql://app_user:app_user_password@localhost:5432/restaurant
+      APP_USER_PASSWORD: app_user_password
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: change-me-locally
+
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -15,5 +37,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - run: pnpm --filter api exec prisma migrate deploy
       - run: pnpm build
       - run: pnpm test

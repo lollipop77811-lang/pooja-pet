@@ -1,6 +1,6 @@
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  url      = env("DATABASE_URL_MIGRATE")
 }
 
 generator client {
@@ -78,7 +78,7 @@ model Outlet {
   modules      Json         @default("{}")
   settings     Json         @default("{}")
   gstin        String?
-  address      String
+  address      String?
   archivedAt   DateTime?    @map("archived_at")
   createdAt    DateTime     @default(now()) @map("created_at")
   updatedAt    DateTime     @updatedAt @map("updated_at")
@@ -95,7 +95,7 @@ model AppUser {
   id            String         @id @default(uuid()) @db.Uuid
   tenantId      String         @map("tenant_id") @db.Uuid
   name          String
-  phone         String
+  phone         String?
   email         String?
   username      String
   pinHash       String?        @map("pin_hash")

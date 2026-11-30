@@ -6,6 +6,41 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: restaurant
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL_MIGRATE: postgresql://app:app@localhost:5432/restaurant
+      DATABASE_URL: postgresql://app_user:app_user_password@localhost:5432/restaurant
+      ADMIN_DATABASE_URL: postgresql://admin_reader:admin_reader_password@localhost:5432/restaurant
+      APP_USER_PASSWORD: app_user_password
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: change-me-locally
+      SUPER_ADMIN_JWT_SECRET: change-me-super-admin-locally
+      SUPER_ADMIN_EMAIL: admin@poojapos.local
+      SUPER_ADMIN_PASSWORD: change-me-admin-password
+
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -14,6 +49,9 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter api prisma:generate 
       - run: pnpm lint
+      - run: pnpm --filter api exec prisma migrate deploy
+      - run: pnpm --filter api exec prisma db seed
       - run: pnpm build
       - run: pnpm test

@@ -6,3 +6,5 @@ dist
 coverage
 *.tsbuildinfo
 
+
+.project-explainer.html

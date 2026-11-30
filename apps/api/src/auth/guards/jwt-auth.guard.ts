@@ -1,0 +1,120 @@
+import {
+  CanActivate,
+  type ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import { IS_SUPER_ADMIN_ONLY_KEY } from '../../admin/decorators/super-admin-only.decorator.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import type { JwtPayload } from '../auth.service.js';
+import type { RequestWithUser } from '../decorators/current-user.decorator.js';
+import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
+import { PermissionsCacheService } from '../permissions-cache.service.js';
+
+type VerifiedTenantJwt = JwtPayload & {
+  aud?: string | string[];
+  tokenType?: string;
+};
+
+@Injectable()
+export class JwtAuthGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly jwtService: JwtService,
+    private readonly prisma: PrismaService,
+    private readonly permissionsCache: PermissionsCacheService,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (isPublic) {
+      return true;
+    }
+
+    const isSuperAdminOnly = this.reflector.getAllAndOverride<boolean>(IS_SUPER_ADMIN_ONLY_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (isSuperAdminOnly) {
+      return true;
+    }
+
+    const request = context.switchToHttp().getRequest<RequestWithUser>();
+    const token = this.extractBearerToken(request);
+    if (!token) {
+      throw new UnauthorizedException('Missing authorization token');
+    }
+
+    let payload: VerifiedTenantJwt;
+    try {
+      payload = await this.jwtService.verifyAsync<VerifiedTenantJwt>(token, {
+        secret: process.env.JWT_SECRET,
+      });
+    } catch {
+      throw new UnauthorizedException('Invalid or expired access token');
+    }
+
+    const hasAdminAudience =
+      payload.aud === 'super-admin' ||
+      (Array.isArray(payload.aud) && payload.aud.includes('super-admin'));
+    if (
+      payload.tokenType === 'super_admin' ||
+      hasAdminAudience ||
+      !payload.userId ||
+      !payload.tenantId
+    ) {
+      throw new UnauthorizedException('Invalid token payload');
+    }
+
+    const userRecord = await this.prisma.withTenant(payload.tenantId, async (tx) => {
+      return tx.appUser.findFirst({
+        where: {
+          id: payload.userId,
+          tenantId: payload.tenantId,
+          archivedAt: null,
+        },
+        include: {
+          role: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+        },
+      });
+    });
+
+    if (!userRecord || userRecord.status !== 'ACTIVE') {
+      throw new UnauthorizedException('User account is inactive or not found');
+    }
+
+    const permissions = await this.permissionsCache.getRolePermissions(
+      userRecord.tenantId,
+      userRecord.role.id,
+    );
+
+    request.user = {
+      userId: userRecord.id,
+      tenantId: userRecord.tenantId,
+      role: userRecord.role.name,
+      permissions,
+      ...(payload.outletId ? { outletId: payload.outletId } : {}),
+    };
+
+    return true;
+  }
+
+  private extractBearerToken(request: RequestWithUser): string | null {
+    const authHeader = request.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return null;
+    }
+    const token = authHeader.slice('Bearer '.length).trim();
+    return token.length > 0 ? token : null;
+  }
+}

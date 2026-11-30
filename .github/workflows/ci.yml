@@ -49,6 +49,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter api prisma:generate 
       - run: pnpm lint
       - run: pnpm --filter api exec prisma migrate deploy
       - run: pnpm --filter api exec prisma db seed

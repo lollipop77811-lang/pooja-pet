@@ -29,7 +29,14 @@ enum OtpPurpose {
   LOGIN
 }
 
-// 1. tenant: name, status (TRIAL|ACTIVE|SUSPENDED), plan_id, trial_ends_at, onboarding (Json, default {})
+enum FoodType {
+  VEG
+  NON_VEG
+  EGG
+  NONE
+}
+
+// 1. tenant: name, status (TRIAL|ACTIVE|SUSPENDED), plan_id, trial_ends_at, onboarding (Json, default {}), menu_version
 model Tenant {
   id            String         @id @default(uuid()) @db.Uuid
   name          String
@@ -37,16 +44,28 @@ model Tenant {
   planId        String?        @map("plan_id") @db.Uuid
   trialEndsAt   DateTime?      @map("trial_ends_at")
   onboarding    Json           @default("{}")
+  menuVersion   Int            @default(1) @map("menu_version")
   createdAt     DateTime       @default(now()) @map("created_at")
   updatedAt     DateTime       @updatedAt @map("updated_at")
 
-  plan          Plan?          @relation(fields: [planId], references: [id], onDelete: SetNull)
-  outlets       Outlet[]
-  users         AppUser[]
-  roles         Role[]
-  userOutlets   UserOutlet[]
-  auditLogs     AuditLog[]
-  refreshTokens RefreshToken[]
+  plan                      Plan?                    @relation(fields: [planId], references: [id], onDelete: SetNull)
+  outlets                   Outlet[]
+  users                     AppUser[]
+  roles                     Role[]
+  userOutlets               UserOutlet[]
+  auditLogs                 AuditLog[]
+  refreshTokens             RefreshToken[]
+  salesChannels             SalesChannel[]
+  taxRules                  TaxRule[]
+  menuCategories            MenuCategory[]
+  menuItems                 MenuItem[]
+  variants                  Variant[]
+  channelPrices             ChannelPrice[]
+  addonGroups               AddonGroup[]
+  addons                    Addon[]
+  itemAddonGroups           ItemAddonGroup[]
+  itemOutletAvailabilities  ItemOutletAvailability[]
+  importJobs                ImportJob[]
 
   @@map("tenant")
 }
@@ -83,9 +102,11 @@ model Outlet {
   createdAt    DateTime     @default(now()) @map("created_at")
   updatedAt    DateTime     @updatedAt @map("updated_at")
 
-  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  userOutlets  UserOutlet[]
+  tenant             Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userOutlets        UserOutlet[]
+  itemAvailabilities ItemOutletAvailability[]
 
+  @@unique([tenantId, id])
   @@index([tenantId])
   @@map("outlet")
 }
@@ -111,6 +132,7 @@ model AppUser {
   userOutlets   UserOutlet[]
   auditLogs     AuditLog[]
   refreshTokens RefreshToken[]
+  importJobs    ImportJob[]
 
   @@unique([tenantId, username])
   @@index([tenantId])
@@ -249,4 +271,238 @@ model SuperAdmin {
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   @@map("super_admin")
+}
+
+// 13. sales_channel: tenant_id, code, name, sort_order, archived_at
+model SalesChannel {
+  id            String         @id @default(uuid()) @db.Uuid
+  tenantId      String         @map("tenant_id") @db.Uuid
+  code          String
+  name          String
+  sortOrder     Int            @default(0) @map("sort_order")
+  archivedAt    DateTime?      @map("archived_at")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  channelPrices ChannelPrice[]
+
+  @@unique([tenantId, code])
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@map("sales_channel")
+}
+
+// 14. tax_rule: tenant_id, name, rate_bp (int, 0 to 4000), hsn_code (nullable), is_default, archived_at
+model TaxRule {
+  id         String     @id @default(uuid()) @db.Uuid
+  tenantId   String     @map("tenant_id") @db.Uuid
+  name       String
+  rateBp     Int        @map("rate_bp")
+  hsnCode    String?    @map("hsn_code")
+  isDefault  Boolean    @default(false) @map("is_default")
+  archivedAt DateTime?  @map("archived_at")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  menuItems  MenuItem[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@map("tax_rule")
+}
+
+// 15. menu_category: tenant_id, name, sort_order, archived_at
+model MenuCategory {
+  id         String     @id @default(uuid()) @db.Uuid
+  tenantId   String     @map("tenant_id") @db.Uuid
+  name       String
+  sortOrder  Int        @default(0) @map("sort_order")
+  archivedAt DateTime?  @map("archived_at")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  menuItems  MenuItem[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@map("menu_category")
+}
+
+// 16. menu_item: tenant_id, category_id, name, description, food_type, tax_rule_id, image_key, sort_order, archived_at
+model MenuItem {
+  id                   String                   @id @default(uuid()) @db.Uuid
+  tenantId             String                   @map("tenant_id") @db.Uuid
+  categoryId           String                   @map("category_id") @db.Uuid
+  name                 String
+  description          String?
+  foodType             FoodType                 @default(NONE) @map("food_type")
+  taxRuleId            String                   @map("tax_rule_id") @db.Uuid
+  imageKey             String?                  @map("image_key")
+  sortOrder            Int                      @default(0) @map("sort_order")
+  archivedAt           DateTime?                @map("archived_at")
+  createdAt            DateTime                 @default(now()) @map("created_at")
+  updatedAt            DateTime                 @updatedAt @map("updated_at")
+
+  tenant               Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  category             MenuCategory             @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict)
+  taxRule              TaxRule                  @relation(fields: [tenantId, taxRuleId], references: [tenantId, id], onDelete: Restrict)
+  variants             Variant[]
+  itemAddonGroups      ItemAddonGroup[]
+  outletAvailabilities ItemOutletAvailability[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, categoryId])
+  @@index([tenantId, taxRuleId])
+  @@map("menu_item")
+}
+
+// 17. variant: tenant_id, item_id, name, price_paise, sort_order, archived_at
+model Variant {
+  id            String         @id @default(uuid()) @db.Uuid
+  tenantId      String         @map("tenant_id") @db.Uuid
+  itemId        String         @map("item_id") @db.Uuid
+  name          String
+  pricePaise    Int            @map("price_paise")
+  sortOrder     Int            @default(0) @map("sort_order")
+  archivedAt    DateTime?      @map("archived_at")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  item          MenuItem       @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade)
+  channelPrices ChannelPrice[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, itemId])
+  @@map("variant")
+}
+
+// 18. channel_price: tenant_id, variant_id, channel_id, price_paise
+model ChannelPrice {
+  id         String       @id @default(uuid()) @db.Uuid
+  tenantId   String       @map("tenant_id") @db.Uuid
+  variantId  String       @map("variant_id") @db.Uuid
+  channelId  String       @map("channel_id") @db.Uuid
+  pricePaise Int          @map("price_paise")
+  createdAt  DateTime     @default(now()) @map("created_at")
+  updatedAt  DateTime     @updatedAt @map("updated_at")
+
+  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  variant    Variant      @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Cascade)
+  channel    SalesChannel @relation(fields: [tenantId, channelId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([variantId, channelId])
+  @@index([tenantId])
+  @@map("channel_price")
+}
+
+// 19. addon_group: tenant_id, name, min_select, max_select, archived_at
+model AddonGroup {
+  id              String           @id @default(uuid()) @db.Uuid
+  tenantId        String           @map("tenant_id") @db.Uuid
+  name            String
+  minSelect       Int              @default(0) @map("min_select")
+  maxSelect       Int              @default(1) @map("max_select")
+  archivedAt      DateTime?        @map("archived_at")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  addons          Addon[]
+  itemAddonGroups ItemAddonGroup[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@map("addon_group")
+}
+
+// 20. addon: tenant_id, group_id, name, price_paise, food_type, sort_order, archived_at
+model Addon {
+  id         String     @id @default(uuid()) @db.Uuid
+  tenantId   String     @map("tenant_id") @db.Uuid
+  groupId    String     @map("group_id") @db.Uuid
+  name       String
+  pricePaise Int        @map("price_paise")
+  foodType   FoodType   @default(NONE) @map("food_type")
+  sortOrder  Int        @default(0) @map("sort_order")
+  archivedAt DateTime?  @map("archived_at")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  group      AddonGroup @relation(fields: [tenantId, groupId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([tenantId, groupId])
+  @@map("addon")
+}
+
+// 21. item_addon_group: tenant_id, item_id, group_id, sort_order
+model ItemAddonGroup {
+  id        String     @id @default(uuid()) @db.Uuid
+  tenantId  String     @map("tenant_id") @db.Uuid
+  itemId    String     @map("item_id") @db.Uuid
+  groupId   String     @map("group_id") @db.Uuid
+  sortOrder Int        @default(0) @map("sort_order")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  item      MenuItem   @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade)
+  group     AddonGroup @relation(fields: [tenantId, groupId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([itemId, groupId])
+  @@index([tenantId])
+  @@map("item_addon_group")
+}
+
+// 22. item_outlet_availability: tenant_id, item_id, outlet_id, is_available, updated_at
+model ItemOutletAvailability {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  itemId      String   @map("item_id") @db.Uuid
+  outletId    String   @map("outlet_id") @db.Uuid
+  isAvailable Boolean  @default(true) @map("is_available")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  item        MenuItem @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade)
+  outlet      Outlet   @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([itemId, outletId])
+  @@index([tenantId])
+  @@index([tenantId, outletId])
+  @@map("item_outlet_availability")
+}
+
+enum ImportJobStatus {
+  PREVIEWED
+  CONFIRMED
+  FAILED
+}
+
+// 23. import_job: tenant_id, status, file_name, summary, result JSON, created_by
+model ImportJob {
+  id          String          @id @default(uuid()) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  status      ImportJobStatus @default(PREVIEWED)
+  fileName    String          @map("file_name")
+  summary     Json
+  result      Json
+  createdBy   String          @map("created_by") @db.Uuid
+  confirmedAt DateTime?       @map("confirmed_at")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  creator     AppUser         @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
+  @@map("import_job")
 }

@@ -8,11 +8,14 @@ import { AuthModule } from './auth/auth.module.js';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './auth/guards/permissions.guard.js';
 import { MeModule } from './me/me.module.js';
+import { MenuModule } from './menu/menu.module.js';
+import { MenuSetupModule } from './menu-setup/menu-setup.module.js';
 import { OnboardingModule } from './onboarding/onboarding.module.js';
 import { OutletsModule } from './outlets/outlets.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { StaffModule } from './staff/staff.module.js';
+import { UploadsModule } from './uploads/uploads.module.js';
 
 @Module({
   imports: [
@@ -22,9 +25,12 @@ import { StaffModule } from './staff/staff.module.js';
     AuthModule,
     AdminModule,
     MeModule,
+    MenuModule,
+    MenuSetupModule,
     OnboardingModule,
     OutletsModule,
     StaffModule,
+    UploadsModule,
   ],
   controllers: [AppController],
   providers: [

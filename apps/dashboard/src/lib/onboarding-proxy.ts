@@ -106,7 +106,7 @@ export async function proxyGet<T>(
 export async function proxyJsonMutation<T>(
   request: Request | null,
   backendPath: string,
-  method: "POST" | "PATCH",
+  method: "POST" | "PATCH" | "PUT",
   fallbackError: string
 ): Promise<NextResponse> {
   let body: string | undefined;

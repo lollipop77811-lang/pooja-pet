@@ -14,6 +14,7 @@ import * as argon2 from 'argon2';
 import { createHash, randomBytes, randomInt, randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { seedTenantMenuDefaults } from '../prisma/tenant-menu-defaults.js';
 import { RedisService } from '../redis/redis.service.js';
 import type {
   LoginRequestDto,
@@ -240,6 +241,8 @@ export class AuthService {
         },
       });
 
+      await seedTenantMenuDefaults(tx, tenantId);
+
       await this.auditService.record({
         tenantId,
         userId: user.id,
@@ -378,6 +381,8 @@ export class AuthService {
           expiresAt: refreshExpiresAt,
         },
       });
+
+      await seedTenantMenuDefaults(tx, tenantId);
 
       await this.auditService.record({
         tenantId,

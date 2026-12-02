@@ -130,9 +130,20 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
   }
 
   async function cleanupTenant(owner: PrismaMigrateService, tenantId: string) {
+    await owner.itemOutletAvailability.deleteMany({ where: { tenantId } });
+    await owner.itemAddonGroup.deleteMany({ where: { tenantId } });
+    await owner.addon.deleteMany({ where: { tenantId } });
+    await owner.addonGroup.deleteMany({ where: { tenantId } });
+    await owner.channelPrice.deleteMany({ where: { tenantId } });
+    await owner.variant.deleteMany({ where: { tenantId } });
+    await owner.menuItem.deleteMany({ where: { tenantId } });
+    await owner.menuCategory.deleteMany({ where: { tenantId } });
+    await owner.taxRule.deleteMany({ where: { tenantId } });
+    await owner.salesChannel.deleteMany({ where: { tenantId } });
     await owner.userOutlet.deleteMany({ where: { tenantId } });
     await owner.refreshToken.deleteMany({ where: { tenantId } });
     await owner.auditLog.deleteMany({ where: { tenantId } });
+    await owner.importJob.deleteMany({ where: { tenantId } });
     await owner.appUser.deleteMany({ where: { tenantId } });
     await owner.role.deleteMany({ where: { tenantId } });
     await owner.outlet.deleteMany({ where: { tenantId } });
@@ -344,8 +355,28 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
         ORDER BY table_name;
       `;
 
-      // We expect at least the 7 Stage 1 tables: tenant, outlet, app_user, role, user_outlet, audit_log, refresh_token
-      expect(tablesWithTenant.length).toBeGreaterThanOrEqual(7);
+      // We expect all 18 tenant tables (7 Stage 1 + 10 Stage 2 menu tables + import_job)
+      const expectedTables = [
+        'addon',
+        'addon_group',
+        'app_user',
+        'audit_log',
+        'channel_price',
+        'import_job',
+        'item_addon_group',
+        'item_outlet_availability',
+        'menu_category',
+        'menu_item',
+        'outlet',
+        'refresh_token',
+        'role',
+        'sales_channel',
+        'tax_rule',
+        'tenant',
+        'user_outlet',
+        'variant',
+      ];
+      expect(tablesWithTenant.map((t) => t.table_name)).toEqual(expectedTables);
 
       for (const { table_name } of tablesWithTenant) {
         const [status] = await ownerPrisma.$queryRaw<
@@ -367,6 +398,183 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
           `Guard Failure: Table "${table_name}" has a tenant_id column but lacks FORCE ROW LEVEL SECURITY (relforcerowsecurity = false)`,
         ).toBe(true);
       }
+    });
+  });
+
+  describe('Menu Tables Isolation & Composite FKs', () => {
+    interface MenuFixture {
+      channelId: string;
+      taxRuleId: string;
+      categoryId: string;
+      itemId: string;
+      variantId: string;
+      channelPriceId: string;
+      addonGroupId: string;
+      addonId: string;
+      itemAddonGroupId: string;
+      availabilityId: string;
+    }
+
+    let menuA: MenuFixture;
+    let menuB: MenuFixture;
+
+    async function seedMenuFixture(
+      owner: PrismaMigrateService,
+      tenantId: string,
+      outletId: string,
+      suffix: string,
+    ): Promise<MenuFixture> {
+      const channel = await owner.salesChannel.create({
+        data: { tenantId, code: `DINE_IN_${suffix}`, name: `Dine-in ${suffix}`, sortOrder: 1 },
+      });
+      const taxRule = await owner.taxRule.create({
+        data: { tenantId, name: `GST 5% ${suffix}`, rateBp: 500, isDefault: true },
+      });
+      const category = await owner.menuCategory.create({
+        data: { tenantId, name: `Starters ${suffix}`, sortOrder: 1 },
+      });
+      const item = await owner.menuItem.create({
+        data: {
+          tenantId,
+          categoryId: category.id,
+          name: `Paneer Tikka ${suffix}`,
+          foodType: 'VEG',
+          taxRuleId: taxRule.id,
+          sortOrder: 1,
+        },
+      });
+      const variant = await owner.variant.create({
+        data: { tenantId, itemId: item.id, name: 'Regular', pricePaise: 25000, sortOrder: 1 },
+      });
+      const channelPrice = await owner.channelPrice.create({
+        data: { tenantId, variantId: variant.id, channelId: channel.id, pricePaise: 27500 },
+      });
+      const addonGroup = await owner.addonGroup.create({
+        data: { tenantId, name: `Toppings ${suffix}`, minSelect: 0, maxSelect: 2 },
+      });
+      const addon = await owner.addon.create({
+        data: {
+          tenantId,
+          groupId: addonGroup.id,
+          name: `Extra Cheese ${suffix}`,
+          pricePaise: 4000,
+          foodType: 'VEG',
+          sortOrder: 1,
+        },
+      });
+      const itemAddonGroup = await owner.itemAddonGroup.create({
+        data: { tenantId, itemId: item.id, groupId: addonGroup.id, sortOrder: 1 },
+      });
+      const availability = await owner.itemOutletAvailability.create({
+        data: { tenantId, itemId: item.id, outletId, isAvailable: false },
+      });
+
+      return {
+        channelId: channel.id,
+        taxRuleId: taxRule.id,
+        categoryId: category.id,
+        itemId: item.id,
+        variantId: variant.id,
+        channelPriceId: channelPrice.id,
+        addonGroupId: addonGroup.id,
+        addonId: addon.id,
+        itemAddonGroupId: itemAddonGroup.id,
+        availabilityId: availability.id,
+      };
+    }
+
+    beforeAll(async () => {
+      menuA = await seedMenuFixture(ownerPrisma, tenantA.tenantId, tenantA.outletId, 'A');
+      menuB = await seedMenuFixture(ownerPrisma, tenantB.tenantId, tenantB.outletId, 'B');
+    });
+
+    it('isolates all 10 menu tables by tenant and denies reads without tenant context', async () => {
+      const noTenantCounts = await Promise.all([
+        appPrisma.salesChannel.count(),
+        appPrisma.taxRule.count(),
+        appPrisma.menuCategory.count(),
+        appPrisma.menuItem.count(),
+        appPrisma.variant.count(),
+        appPrisma.channelPrice.count(),
+        appPrisma.addonGroup.count(),
+        appPrisma.addon.count(),
+        appPrisma.itemAddonGroup.count(),
+        appPrisma.itemOutletAvailability.count(),
+      ]);
+      expect(noTenantCounts).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+
+      await appPrisma.withTenant(tenantA.tenantId, async (tx) => {
+        expect((await tx.salesChannel.findMany()).map((r) => r.id)).toEqual([menuA.channelId]);
+        expect((await tx.taxRule.findMany()).map((r) => r.id)).toEqual([menuA.taxRuleId]);
+        expect((await tx.menuCategory.findMany()).map((r) => r.id)).toEqual([menuA.categoryId]);
+        expect((await tx.menuItem.findMany()).map((r) => r.id)).toEqual([menuA.itemId]);
+        expect((await tx.variant.findMany()).map((r) => r.id)).toEqual([menuA.variantId]);
+        expect((await tx.channelPrice.findMany()).map((r) => r.id)).toEqual([menuA.channelPriceId]);
+        expect((await tx.addonGroup.findMany()).map((r) => r.id)).toEqual([menuA.addonGroupId]);
+        expect((await tx.addon.findMany()).map((r) => r.id)).toEqual([menuA.addonId]);
+        expect((await tx.itemAddonGroup.findMany()).map((r) => r.id)).toEqual([menuA.itemAddonGroupId]);
+        expect((await tx.itemOutletAvailability.findMany()).map((r) => r.id)).toEqual([menuA.availabilityId]);
+      });
+    });
+
+    it('blocks cross-tenant inserts and updates on menu tables via RLS', async () => {
+      await expect(
+        appPrisma.withTenant(tenantA.tenantId, async (tx) => {
+          return tx.menuCategory.create({
+            data: { tenantId: tenantB.tenantId, name: 'Hacked Category', sortOrder: 99 },
+          });
+        }),
+      ).rejects.toThrow();
+
+      await appPrisma.withTenant(tenantA.tenantId, async (tx) => {
+        const updated = await tx.menuItem.updateMany({
+          where: { id: menuB.itemId },
+          data: { name: 'Tampered' },
+        });
+        expect(updated.count).toBe(0);
+      });
+    });
+
+    it('rejects cross-tenant composite foreign key references even for owner role', async () => {
+      // Tenant A menu_item referencing Tenant B category_id
+      await expect(
+        ownerPrisma.menuItem.create({
+          data: {
+            tenantId: tenantA.tenantId,
+            categoryId: menuB.categoryId,
+            name: 'Cross-tenant Item',
+            foodType: 'VEG',
+            taxRuleId: menuA.taxRuleId,
+            sortOrder: 2,
+          },
+        }),
+      ).rejects.toThrow();
+
+      // Tenant A menu_item referencing Tenant B tax_rule_id
+      await expect(
+        ownerPrisma.menuItem.create({
+          data: {
+            tenantId: tenantA.tenantId,
+            categoryId: menuA.categoryId,
+            name: 'Cross-tenant Tax Item',
+            foodType: 'VEG',
+            taxRuleId: menuB.taxRuleId,
+            sortOrder: 3,
+          },
+        }),
+      ).rejects.toThrow();
+
+      // Tenant A item_outlet_availability referencing Tenant B outlet_id
+      await expect(
+        ownerPrisma.itemOutletAvailability.create({
+          data: {
+            tenantId: tenantA.tenantId,
+            itemId: menuA.itemId,
+            outletId: tenantB.outletId,
+            isAvailable: false,
+          },
+        }),
+      ).rejects.toThrow();
     });
   });
 });

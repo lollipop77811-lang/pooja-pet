@@ -299,7 +299,11 @@ describe('Roles, Permissions, /me & Staff Integration Tests', () => {
     const cashierMe = cashierMeRes.body as MeResponse;
     expect(cashierMe.user.id).toBe(cashier.id);
     expect(cashierMe.role.name).toBe('Cashier');
-    expect(cashierMe.permissions.sort()).toEqual(['order.create', 'payment.collect']);
+    expect(cashierMe.permissions.sort()).toEqual([
+      'item.toggle',
+      'order.create',
+      'payment.collect',
+    ]);
     expect(cashierMe.outlets).toHaveLength(1);
     expect(cashierMe.outlets[0].id).toBe(o1.id);
   });

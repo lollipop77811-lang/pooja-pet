@@ -227,7 +227,11 @@ describe('PIN Login Integration Tests', () => {
       .expect(200);
     const me = meRes.body as MeResponse;
     expect(me.outlets.map((o) => o.id)).toEqual([outletA.id]);
-    expect(me.permissions.sort()).toEqual(['order.create', 'payment.collect']);
+    expect(me.permissions.sort()).toEqual([
+      'item.toggle',
+      'order.create',
+      'payment.collect',
+    ]);
 
     // PIN-login token is rejected by owner/manager endpoints via @RequirePermission
     await request(app.getHttpServer())

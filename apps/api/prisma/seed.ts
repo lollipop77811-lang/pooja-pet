@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { GLOBAL_PERMISSIONS, SYSTEM_ROLE_PERMISSIONS } from '../src/auth/rbac.constants.js';
+import { seedDemoTenants } from './demo-seed.js';
 
 // Seed script connects with DATABASE_URL_MIGRATE (database owner role)
 const prisma = new PrismaClient({
@@ -40,6 +41,10 @@ const SEED_PLANS = [
 ] as const;
 
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Refusing to run demo/dev seed script when NODE_ENV=production');
+  }
+
   console.log('🌱 Starting database seed...');
 
   for (const planDef of SEED_PLANS) {
@@ -137,6 +142,8 @@ async function main() {
       '⚠️ SUPER_ADMIN_EMAIL or SUPER_ADMIN_PASSWORD not set; skipping super_admin seed.',
     );
   }
+
+  await seedDemoTenants(prisma);
 }
 
 main()

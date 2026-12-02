@@ -4,13 +4,18 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  BookOpen,
+  FileSpreadsheet,
+  Layers,
   LayoutDashboard,
   LogOut,
   Menu,
   ScrollText,
   Settings,
   Store,
+  ToggleRight,
   Users,
+  UtensilsCrossed,
   type LucideIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -33,6 +38,11 @@ import { cn } from "@/lib/utils";
 
 const NAV_ICONS: Record<SidebarItemId, LucideIcon> = {
   dashboard: LayoutDashboard,
+  menu: BookOpen,
+  "menu-addons": Layers,
+  "menu-availability": ToggleRight,
+  "menu-import": FileSpreadsheet,
+  "menu-settings": UtensilsCrossed,
   outlets: Store,
   staff: Users,
   settings: Settings,

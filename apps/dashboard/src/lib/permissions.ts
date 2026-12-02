@@ -1,5 +1,10 @@
 export type SidebarItemId =
   | "dashboard"
+  | "menu"
+  | "menu-addons"
+  | "menu-availability"
+  | "menu-import"
+  | "menu-settings"
   | "outlets"
   | "staff"
   | "settings"
@@ -18,6 +23,36 @@ export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
     label: "Dashboard",
     href: "/app",
     requiredAnyPermissions: [],
+  },
+  {
+    id: "menu",
+    label: "Menu",
+    href: "/app/menu",
+    requiredAnyPermissions: ["menu.edit", "order.create", "item.toggle"],
+  },
+  {
+    id: "menu-addons",
+    label: "Add-ons",
+    href: "/app/menu/addons",
+    requiredAnyPermissions: ["menu.edit"],
+  },
+  {
+    id: "menu-availability",
+    label: "Stock & availability",
+    href: "/app/menu/availability",
+    requiredAnyPermissions: ["menu.edit", "item.toggle"],
+  },
+  {
+    id: "menu-import",
+    label: "Import & export",
+    href: "/app/menu/import",
+    requiredAnyPermissions: ["menu.edit"],
+  },
+  {
+    id: "menu-settings",
+    label: "Menu settings",
+    href: "/app/menu/settings",
+    requiredAnyPermissions: ["menu.edit"],
   },
   {
     id: "outlets",

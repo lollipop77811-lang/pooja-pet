@@ -15,3 +15,10 @@ Rules that never change:
 8. Add tests for everything you build. Keep changes small and scoped to the task. Do not add features that were not requested.
 9. Use TypeScript strict mode. No "any" without a comment explaining why.
 10. After each task, list the files you changed and how to verify the work.
+
+## Menu and pricing rules (added in Stage 2)
+11. All price and tax maths goes through packages/pricing only. Never use floating point for money or tax anywhere. Prices are integer paise, tax rates are integer basis points (500 = 5%).
+12. The menu is tenant-level and shared by all outlets. Availability (in/out of stock) is per outlet. Each item has at least one variant; variant.price_paise is the default price and channel_price rows override it per sales channel.
+13. Every menu write increments tenant.menu_version inside the same transaction, and writes an audit_log row.
+14. Menu rows are archived, never deleted, because past bills must still show what was sold.
+15. Use composite foreign keys (tenant_id, id) so a row can never reference a row of another tenant.

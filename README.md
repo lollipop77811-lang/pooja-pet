@@ -28,14 +28,14 @@ docker compose up -d
 
 ### 3. Database Migrations & Seed
 
-Apply all Prisma migrations and seed plans (`trial`, `starter`, `growth`), global permissions, system roles, and the Super Admin account (`SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD`):
+Apply all Prisma migrations and seed plans (`trial`, `starter`, `growth`), global permissions, system roles, Super Admin (`SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD`), and the local/staging demo tenants (**Demo Cloud Kitchen** with 30 items and **Demo Restaurant** with 50 items):
 
 ```bash
 pnpm --filter api exec prisma migrate deploy
-pnpm --filter api exec prisma db seed
+pnpm --filter api seed
 ```
 
-(You can also run `pnpm --filter api prisma:seed`.)
+Note: `pnpm --filter api seed` is idempotent and refuses to run when `NODE_ENV=production`. Demo owner phones can be customized with `DEMO_CLOUD_KITCHEN_OWNER_PHONE` and `DEMO_RESTAURANT_OWNER_PHONE` (cashiers `ck_cashier` / `rest_cashier` use PIN `1234`).
 
 ### 4. Run Apps Locally
 
@@ -68,4 +68,10 @@ Note: `apps/api` integration tests and `pnpm --filter dashboard test:e2e` requir
 ## Database Migration Rules
 
 1. **Every database change is a migration file**: Never modify the database directly. Update `apps/api/prisma/schema.prisma` and create a migration with `pnpm --filter api prisma:migrate -- --name <name>`.
-2. **Never edit an old migration**: Committed migrations are immutable. Always create a new migration to alter schema or roles. See [ADR 0001: Database Migrations](docs/decisions/0001-database-migrations.md) and [ADR 0002: Stage 1 Architecture](docs/decisions/0002-stage1.md).
+2. **Never edit an old migration**: Committed migrations are immutable. Always create a new migration to alter schema or roles. See [ADR 0001: Database Migrations](docs/decisions/0001-database-migrations.md), [ADR 0002: Stage 1 Architecture](docs/decisions/0002-stage1.md), [ADR 0003: Pricing & Tax Rounding](docs/decisions/0003-pricing-and-tax-rounding.md), and [ADR 0004: Stage 2 Menu](docs/decisions/0004-stage2-menu.md).
+
+## Stage 2 Menu & POS Contract
+
+- **Menu Management (Dashboard)**: `/app/menu` (items, variants, channel prices, live GST preview, S3/MinIO image upload), `/app/menu/settings` (categories, tax rules, sales channels), `/app/menu/addons`, `/app/menu/availability` (outlet stock screen), and `/app/menu/import` (3-step Excel/CSV import & export).
+- **POS Menu Contract**: See [docs/api/menu-contract.md](docs/api/menu-contract.md) and interactive Swagger docs at `GET /api/docs` on `apps/api`.
+- **Object Storage**: `docker compose up -d` starts MinIO on port `9000` (console `9001`) with a public-read `menu-images` bucket for local menu item images.

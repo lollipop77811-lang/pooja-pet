@@ -176,9 +176,31 @@ describe('Auth Module Integration Tests', () => {
       expect(tenant).toBeDefined();
       expect(tenant?.name).toBe('Spice Route Kitchen');
       expect(tenant?.status).toBe('TRIAL');
+      expect(tenant?.menuVersion).toBe(1);
       expect(tenant?.plan?.code).toBe('trial');
       expect(tenant?.plan?.maxOutlets).toBe(1);
       expect(tenant?.plan?.maxUsers).toBe(5);
+
+      const channels = await tx.salesChannel.findMany({
+        where: { tenantId: body.user.tenantId },
+        orderBy: { sortOrder: 'asc' },
+      });
+      expect(channels.map((c) => ({ code: c.code, name: c.name }))).toEqual([
+        { code: 'DINE_IN', name: 'Dine-in' },
+        { code: 'TAKEAWAY', name: 'Takeaway' },
+        { code: 'ONLINE', name: 'Online' },
+      ]);
+
+      const taxRules = await tx.taxRule.findMany({
+        where: { tenantId: body.user.tenantId },
+        orderBy: { rateBp: 'asc' },
+      });
+      expect(taxRules.map((t) => ({ name: t.name, rateBp: t.rateBp, isDefault: t.isDefault }))).toEqual([
+        { name: 'GST 0%', rateBp: 0, isDefault: false },
+        { name: 'GST 5%', rateBp: 500, isDefault: true },
+        { name: 'GST 12%', rateBp: 1200, isDefault: false },
+        { name: 'GST 18%', rateBp: 1800, isDefault: false },
+      ]);
 
       const expectedTrialEndMin = beforeVerify + 13 * 24 * 60 * 60 * 1000;
       const expectedTrialEndMax = Date.now() + 15 * 24 * 60 * 60 * 1000;

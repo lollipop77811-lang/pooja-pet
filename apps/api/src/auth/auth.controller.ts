@@ -1,5 +1,5 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { AuthService, type AuthTokensResponse, type PinLoginResponse } from './auth.service.js';
 import { Public } from './decorators/public.decorator.js';
 import {
@@ -50,14 +50,31 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  logout(@Body() dto: RefreshTokenDto, @Req() req: Request): Promise<{ message: string }> {
+  logout(
+    @Body() dto: RefreshTokenDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ message: string }> {
+    res.clearCookie('pos_access_token', { path: '/' });
     return this.authService.logout(dto, this.extractIp(req));
   }
 
   @Post('pin-login')
   @HttpCode(HttpStatus.OK)
-  pinLogin(@Body() dto: PinLoginDto, @Req() req: Request): Promise<PinLoginResponse> {
-    return this.authService.pinLogin(dto, this.extractIp(req));
+  async pinLogin(
+    @Body() dto: PinLoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<PinLoginResponse> {
+    const result = await this.authService.pinLogin(dto, this.extractIp(req));
+    res.cookie('pos_access_token', result.accessToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: 15 * 60 * 1000,
+    });
+    return result;
   }
 
   private extractIp(req: Request): string {

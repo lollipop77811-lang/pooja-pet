@@ -1,0 +1,30 @@
+order_ref,line_no,order_type,channel,item,variant,unit_price_paise,addons_paise,qty,tax_rate_bp,line_discount,order_discount,prices_include_gst,gst_scheme,service_charge_bp,round_off
+ORD-001,1,dine-in,counter,Masala Chai,regular,2000,0,1,500,0,0,FALSE,regular,0,none
+ORD-002,1,takeaway,counter,Veg Burger,large,12000,1500,2,1800,0,0,FALSE,regular,0,nearest
+ORD-003,1,delivery,app,Margherita Pizza,medium,25000,3000,2,1800,0,0,FALSE,regular,1000,nearest
+ORD-003,2,delivery,app,Fresh Lime Soda,regular,6000,0,3,500,0,0,FALSE,regular,1000,nearest
+ORD-004,1,online,website,Paneer Wrap,regular,10500,0,2,500,1000,10%,TRUE,regular,0,nearest
+ORD-004,2,online,website,French Fries,large,11800,0,1,1800,0,10%,TRUE,regular,0,nearest
+ORD-005,1,dine-in,counter,Grilled Sandwich,regular,15000,2000,1,500,0,5000,FALSE,regular,500,none
+ORD-006,1,takeaway,counter,Idli Plate,regular,10500,0,3,500,0,0,TRUE,regular,1000,nearest
+ORD-007,1,delivery,aggregator,Chicken Curry,regular,24000,0,2,1800,3000,5%,FALSE,regular,0,nearest
+ORD-008,1,online,app,Composition Thali,standard,15000,0,1,0,0,0,FALSE,composition,0,none
+ORD-009,1,dine-in,counter,Dal Makhani,regular,18000,0,1,500,0,12.5%,FALSE,regular,1000,nearest
+ORD-009,2,dine-in,counter,Butter Naan,regular,4000,0,3,500,0,12.5%,FALSE,regular,1000,nearest
+ORD-009,3,dine-in,counter,Cold Coffee,large,8000,1000,2,1800,0,12.5%,FALSE,regular,1000,nearest
+ORD-010,1,takeaway,online,Veg Momos,large,11800,0,2,1800,0,2500,TRUE,regular,0,nearest
+ORD-011,1,delivery,website,Rajma Chawal,regular,11000,0,2,500,0,0,FALSE,regular,1000,none
+ORD-012,1,online,aggregator,Veg Biryani,regular,10500,0,2,500,500,0,TRUE,regular,500,nearest
+ORD-012,2,online,aggregator,Soft Drink,500ml,5900,0,2,1800,0,0,TRUE,regular,500,nearest
+ORD-013,1,dine-in,counter,Tandoori Platter,large,10000,2500,4,1800,0,10000,FALSE,regular,1000,nearest
+ORD-014,1,takeaway,app,Pasta,regular,10500,500,2,500,0,15%,TRUE,regular,0,none
+ORD-015,1,delivery,online,Chole Bhature,regular,20000,0,1,500,0,3000,FALSE,regular,1000,nearest
+ORD-015,2,delivery,online,Gulab Jamun,regular,6000,0,1,500,0,3000,FALSE,regular,1000,nearest
+ORD-015,3,delivery,online,Packaged Juice,500ml,5000,0,2,1800,0,3000,FALSE,regular,1000,nearest
+ORD-016,1,online,website,Soup,standard,5000,500,2,0,0,10%,FALSE,composition,0,nearest
+ORD-017,1,dine-in,counter,Pizza,regular,12000,1000,1,1800,1000,20%,TRUE,regular,1000,nearest
+ORD-018,1,takeaway,counter,Dosa,regular,8000,0,2,500,0,0,FALSE,regular,0,none
+ORD-018,2,takeaway,counter,Packaged Juice,500ml,5000,0,1,1800,0,0,FALSE,regular,0,none
+ORD-019,1,delivery,app,Poha,regular,5250,0,2,500,0,1500,TRUE,regular,500,nearest
+ORD-020,1,online,aggregator,Burger,large,10000,1000,2,1800,2000,7.5%,FALSE,regular,1000,nearest
+ORD-020,2,online,aggregator,French Fries,medium,6000,0,2,500,0,7.5%,FALSE,regular,1000,nearest

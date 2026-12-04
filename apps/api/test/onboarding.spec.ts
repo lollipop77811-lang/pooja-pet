@@ -192,7 +192,11 @@ describe('Onboarding API Integration Tests', () => {
         gstin: '29ABCDE1234F1Z5',
         settings: {
           pricesIncludeGst: true,
-          serviceChargePercent: 5,
+          serviceCharge: {
+            enabled: true,
+            rateBp: 500,
+            taxRateBp: 0,
+          },
         },
       })
       .expect(200);
@@ -211,7 +215,11 @@ describe('Onboarding API Integration Tests', () => {
     expect(afterStep2.outlet?.gstin).toBe('29ABCDE1234F1Z5');
     expect(afterStep2.outlet?.settings).toEqual({
       pricesIncludeGst: true,
-      serviceChargePercent: 5,
+      serviceCharge: {
+        enabled: true,
+        rateBp: 500,
+        taxRateBp: 0,
+      },
     });
 
     // Step 3: skip Menu setup

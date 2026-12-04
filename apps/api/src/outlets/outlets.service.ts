@@ -270,7 +270,7 @@ export class OutletsService {
 
   private mergeJsonObject(
     existing: Prisma.JsonValue,
-    patch: Record<string, unknown>,
+    patch: object,
   ): Prisma.InputJsonValue {
     const base =
       existing && typeof existing === 'object' && !Array.isArray(existing)

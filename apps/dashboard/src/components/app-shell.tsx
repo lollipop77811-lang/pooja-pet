@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Receipt,
   ScrollText,
   Settings,
   Store,
@@ -38,6 +39,7 @@ import { cn } from "@/lib/utils";
 
 const NAV_ICONS: Record<SidebarItemId, LucideIcon> = {
   dashboard: LayoutDashboard,
+  billing: Receipt,
   menu: BookOpen,
   "menu-addons": Layers,
   "menu-availability": ToggleRight,

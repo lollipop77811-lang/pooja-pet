@@ -130,6 +130,19 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
   }
 
   async function cleanupTenant(owner: PrismaMigrateService, tenantId: string) {
+    await owner.printJob.deleteMany({ where: { tenantId } });
+    await owner.printDevice.deleteMany({ where: { tenantId } });
+    await owner.printer.deleteMany({ where: { tenantId } });
+    await owner.creditNote.deleteMany({ where: { tenantId } });
+    await owner.invoice.deleteMany({ where: { tenantId } });
+    await owner.invoiceSequence.deleteMany({ where: { tenantId } });
+    await owner.orderSequence.deleteMany({ where: { tenantId } });
+    await owner.payment.deleteMany({ where: { tenantId } });
+    await owner.orderItem.deleteMany({ where: { tenantId } });
+    await owner.approval.deleteMany({ where: { tenantId } });
+    await owner.posOrder.deleteMany({ where: { tenantId } });
+    await owner.diningTable.deleteMany({ where: { tenantId } });
+    await owner.diningArea.deleteMany({ where: { tenantId } });
     await owner.itemOutletAvailability.deleteMany({ where: { tenantId } });
     await owner.itemAddonGroup.deleteMany({ where: { tenantId } });
     await owner.addon.deleteMany({ where: { tenantId } });
@@ -355,19 +368,32 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
         ORDER BY table_name;
       `;
 
-      // We expect all 18 tenant tables (7 Stage 1 + 10 Stage 2 menu tables + import_job)
+      // We expect all 31 tenant tables (7 Stage 1 + 10 Stage 2 menu tables + import_job + 10 Stage 3 order/billing tables + 3 printing tables)
       const expectedTables = [
         'addon',
         'addon_group',
         'app_user',
+        'approval',
         'audit_log',
         'channel_price',
+        'credit_note',
+        'dining_area',
+        'dining_table',
         'import_job',
+        'invoice',
+        'invoice_sequence',
         'item_addon_group',
         'item_outlet_availability',
         'menu_category',
         'menu_item',
+        'order_item',
+        'order_sequence',
         'outlet',
+        'payment',
+        'pos_order',
+        'print_device',
+        'print_job',
+        'printer',
         'refresh_token',
         'role',
         'sales_channel',
@@ -572,6 +598,323 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
             itemId: menuA.itemId,
             outletId: tenantB.outletId,
             isAvailable: false,
+          },
+        }),
+      ).rejects.toThrow();
+    });
+  });
+
+  describe('Orders & Billing Tables Isolation & Composite FKs', () => {
+    interface OrdersFixture {
+      channelId: string;
+      taxRuleId: string;
+      categoryId: string;
+      menuItemId: string;
+      variantId: string;
+      diningAreaId: string;
+      diningTableId: string;
+      orderId: string;
+      approvalId: string;
+      orderItemId: string;
+      paymentId: string;
+      invoiceId: string;
+      invoiceSequenceId: string;
+      creditNoteId: string;
+      orderSequenceId: string;
+    }
+
+    let ordersA: OrdersFixture;
+    let ordersB: OrdersFixture;
+
+    async function seedOrdersFixture(t: TenantFixture, suffix: string): Promise<OrdersFixture> {
+      const channelId = randomUUID();
+      const taxRuleId = randomUUID();
+      const categoryId = randomUUID();
+      const menuItemId = randomUUID();
+      const variantId = randomUUID();
+      const diningAreaId = randomUUID();
+      const diningTableId = randomUUID();
+      const orderId = randomUUID();
+      const approvalId = randomUUID();
+      const orderItemId = randomUUID();
+      const paymentId = randomUUID();
+      const invoiceId = randomUUID();
+      const invoiceSequenceId = randomUUID();
+      const creditNoteId = randomUUID();
+      const orderSequenceId = randomUUID();
+      const businessDate = '2026-12-02';
+
+      await ownerPrisma.salesChannel.create({
+        data: { id: channelId, tenantId: t.tenantId, code: `DINE_IN_${suffix}`, name: `Dine In ${suffix}`, sortOrder: 1 },
+      });
+      await ownerPrisma.taxRule.create({
+        data: { id: taxRuleId, tenantId: t.tenantId, name: `GST 5 ${suffix}`, rateBp: 500, isDefault: true },
+      });
+      await ownerPrisma.menuCategory.create({
+        data: { id: categoryId, tenantId: t.tenantId, name: `Mains ${suffix}`, sortOrder: 1 },
+      });
+      await ownerPrisma.menuItem.create({
+        data: {
+          id: menuItemId,
+          tenantId: t.tenantId,
+          categoryId,
+          name: `Paneer Tikka ${suffix}`,
+          foodType: 'VEG',
+          taxRuleId,
+          sortOrder: 1,
+        },
+      });
+      await ownerPrisma.variant.create({
+        data: { id: variantId, tenantId: t.tenantId, itemId: menuItemId, name: 'Full', pricePaise: 25000, sortOrder: 1 },
+      });
+
+      await ownerPrisma.diningArea.create({
+        data: { id: diningAreaId, tenantId: t.tenantId, outletId: t.outletId, name: `Hall ${suffix}`, sortOrder: 1 },
+      });
+      await ownerPrisma.diningTable.create({
+        data: {
+          id: diningTableId,
+          tenantId: t.tenantId,
+          outletId: t.outletId,
+          areaId: diningAreaId,
+          name: `T1-${suffix}`,
+          seats: 4,
+          sortOrder: 1,
+        },
+      });
+      await ownerPrisma.posOrder.create({
+        data: {
+          id: orderId,
+          tenantId: t.tenantId,
+          outletId: t.outletId,
+          clientId: randomUUID(),
+          orderNumber: 1,
+          businessDate,
+          orderType: 'DINE_IN',
+          channelId,
+          tableId: diningTableId,
+          pricesIncludeGst: false,
+          gstScheme: 'REGULAR',
+          totals: { grandTotalPaise: 26250 },
+          createdBy: t.userId,
+        },
+      });
+      await ownerPrisma.approval.create({
+        data: {
+          id: approvalId,
+          tenantId: t.tenantId,
+          outletId: t.outletId,
+          action: 'VOID_ITEM',
+          orderId,
+          approvedBy: t.userId,
+          requestedBy: t.userId,
+          expiresAt: new Date(Date.now() + 3600_000),
+        },
+      });
+      await ownerPrisma.orderItem.create({
+        data: {
+          id: orderItemId,
+          tenantId: t.tenantId,
+          orderId,
+          clientId: randomUUID(),
+          menuItemId,
+          variantId,
+          itemName: `Paneer Tikka ${suffix}`,
+          variantName: 'Full',
+          unitPricePaise: 25000,
+          qty: 1,
+          taxRateBp: 500,
+          approvalId,
+        },
+      });
+      await ownerPrisma.payment.create({
+        data: {
+          id: paymentId,
+          tenantId: t.tenantId,
+          orderId,
+          clientId: randomUUID(),
+          method: 'CASH',
+          amountPaise: 26250,
+          tenderedPaise: 30000,
+          changePaise: 3750,
+          receivedBy: t.userId,
+        },
+      });
+      await ownerPrisma.invoice.create({
+        data: {
+          id: invoiceId,
+          tenantId: t.tenantId,
+          outletId: t.outletId,
+          orderId,
+          documentType: 'TAX_INVOICE',
+          series: 'INV',
+          financialYear: '2026-27',
+          sequenceNo: 1,
+          invoiceNumber: `INV26-${suffix}01`.slice(0, 16),
+          totals: { grandTotalPaise: 26250 },
+          sellerSnapshot: { legalName: `Tenant ${suffix}` },
+        },
+      });
+      await ownerPrisma.invoiceSequence.create({
+        data: {
+          id: invoiceSequenceId,
+          tenantId: t.tenantId,
+          outletId: t.outletId,
+          series: 'INV',
+          financialYear: '2026-27',
+          nextNo: 2,
+        },
+      });
+      await ownerPrisma.creditNote.create({
+        data: {
+          id: creditNoteId,
+          tenantId: t.tenantId,
+          outletId: t.outletId,
+          invoiceId,
+          number: `CN26-${suffix}01`,
+          financialYear: '2026-27',
+          reason: 'Customer cancellation',
+          lines: [],
+          totals: { grandTotalPaise: 26250 },
+          refundMethod: 'CASH',
+          approvalId,
+          createdBy: t.userId,
+        },
+      });
+      await ownerPrisma.orderSequence.create({
+        data: {
+          id: orderSequenceId,
+          tenantId: t.tenantId,
+          outletId: t.outletId,
+          businessDate,
+          nextNo: 2,
+        },
+      });
+
+      return {
+        channelId,
+        taxRuleId,
+        categoryId,
+        menuItemId,
+        variantId,
+        diningAreaId,
+        diningTableId,
+        orderId,
+        approvalId,
+        orderItemId,
+        paymentId,
+        invoiceId,
+        invoiceSequenceId,
+        creditNoteId,
+        orderSequenceId,
+      };
+    }
+
+    beforeAll(async () => {
+      ordersA = await seedOrdersFixture(tenantA, 'OA');
+      ordersB = await seedOrdersFixture(tenantB, 'OB');
+    });
+
+    it('isolates all 10 orders & billing tables by tenant and denies reads without tenant context', async () => {
+      const noTenantCounts = await Promise.all([
+        appPrisma.diningArea.count(),
+        appPrisma.diningTable.count(),
+        appPrisma.posOrder.count(),
+        appPrisma.orderItem.count(),
+        appPrisma.payment.count(),
+        appPrisma.invoice.count(),
+        appPrisma.invoiceSequence.count(),
+        appPrisma.creditNote.count(),
+        appPrisma.approval.count(),
+        appPrisma.orderSequence.count(),
+      ]);
+      expect(noTenantCounts).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+
+      await appPrisma.withTenant(tenantA.tenantId, async (tx) => {
+        expect((await tx.diningArea.findMany()).map((r) => r.id)).toEqual([ordersA.diningAreaId]);
+        expect((await tx.diningTable.findMany()).map((r) => r.id)).toEqual([ordersA.diningTableId]);
+        expect((await tx.posOrder.findMany()).map((r) => r.id)).toEqual([ordersA.orderId]);
+        expect((await tx.orderItem.findMany()).map((r) => r.id)).toEqual([ordersA.orderItemId]);
+        expect((await tx.payment.findMany()).map((r) => r.id)).toEqual([ordersA.paymentId]);
+        expect((await tx.invoice.findMany()).map((r) => r.id)).toEqual([ordersA.invoiceId]);
+        expect((await tx.invoiceSequence.findMany()).map((r) => r.id)).toEqual([ordersA.invoiceSequenceId]);
+        expect((await tx.creditNote.findMany()).map((r) => r.id)).toEqual([ordersA.creditNoteId]);
+        expect((await tx.approval.findMany()).map((r) => r.id)).toEqual([ordersA.approvalId]);
+        expect((await tx.orderSequence.findMany()).map((r) => r.id)).toEqual([ordersA.orderSequenceId]);
+      });
+    });
+
+    it('blocks cross-tenant inserts and updates on orders & billing tables via RLS', async () => {
+      await expect(
+        appPrisma.withTenant(tenantA.tenantId, async (tx) => {
+          return tx.diningArea.create({
+            data: { tenantId: tenantB.tenantId, outletId: tenantB.outletId, name: 'Hacked Area', sortOrder: 99 },
+          });
+        }),
+      ).rejects.toThrow();
+
+      await appPrisma.withTenant(tenantA.tenantId, async (tx) => {
+        const updated = await tx.posOrder.updateMany({
+          where: { id: ordersB.orderId },
+          data: { notes: 'Tampered' },
+        });
+        expect(updated.count).toBe(0);
+      });
+    });
+
+    it('rejects cross-tenant composite foreign key references on orders & billing tables even for owner role', async () => {
+      // Tenant A pos_order referencing Tenant B outlet_id
+      await expect(
+        ownerPrisma.posOrder.create({
+          data: {
+            tenantId: tenantA.tenantId,
+            outletId: tenantB.outletId,
+            clientId: randomUUID(),
+            orderNumber: 99,
+            businessDate: '2026-12-02',
+            orderType: 'TAKEAWAY',
+            channelId: ordersA.channelId,
+            pricesIncludeGst: false,
+            gstScheme: 'REGULAR',
+            totals: {},
+            createdBy: tenantA.userId,
+          },
+        }),
+      ).rejects.toThrow();
+
+      // Tenant A pos_order referencing Tenant B channel_id
+      await expect(
+        ownerPrisma.posOrder.create({
+          data: {
+            tenantId: tenantA.tenantId,
+            outletId: tenantA.outletId,
+            clientId: randomUUID(),
+            orderNumber: 100,
+            businessDate: '2026-12-02',
+            orderType: 'TAKEAWAY',
+            channelId: ordersB.channelId,
+            pricesIncludeGst: false,
+            gstScheme: 'REGULAR',
+            totals: {},
+            createdBy: tenantA.userId,
+          },
+        }),
+      ).rejects.toThrow();
+
+      // Tenant A invoice referencing Tenant B order_id
+      await expect(
+        ownerPrisma.invoice.create({
+          data: {
+            tenantId: tenantA.tenantId,
+            outletId: tenantA.outletId,
+            orderId: ordersB.orderId,
+            documentType: 'TAX_INVOICE',
+            series: 'INV',
+            financialYear: '2026-27',
+            sequenceNo: 99,
+            invoiceNumber: 'INV26-X99',
+            totals: {},
+            sellerSnapshot: {},
           },
         }),
       ).rejects.toThrow();

@@ -4,7 +4,8 @@ datasource db {
 }
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["prismaSchemaFolder"]
 }
 
 enum TenantStatus {
@@ -66,6 +67,19 @@ model Tenant {
   itemAddonGroups           ItemAddonGroup[]
   itemOutletAvailabilities  ItemOutletAvailability[]
   importJobs                ImportJob[]
+  diningAreas               DiningArea[]
+  diningTables              DiningTable[]
+  posOrders                 PosOrder[]
+  orderItems                OrderItem[]
+  payments                  Payment[]
+  invoices                  Invoice[]
+  printers                  Printer[]
+  printDevices              PrintDevice[]
+  printJobs                 PrintJob[]
+  invoiceSequences          InvoiceSequence[]
+  creditNotes               CreditNote[]
+  approvals                 Approval[]
+  orderSequences            OrderSequence[]
 
   @@map("tenant")
 }
@@ -105,6 +119,17 @@ model Outlet {
   tenant             Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   userOutlets        UserOutlet[]
   itemAvailabilities ItemOutletAvailability[]
+  diningAreas        DiningArea[]
+  diningTables       DiningTable[]
+  posOrders          PosOrder[]
+  invoices           Invoice[]
+  invoiceSequences   InvoiceSequence[]
+  creditNotes        CreditNote[]
+  printers           Printer[]
+  printDevices       PrintDevice[]
+  printJobs          PrintJob[]
+  approvals          Approval[]
+  orderSequences     OrderSequence[]
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -130,11 +155,19 @@ model AppUser {
   tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   role          Role           @relation(fields: [roleId], references: [id])
   userOutlets   UserOutlet[]
-  auditLogs     AuditLog[]
-  refreshTokens RefreshToken[]
-  importJobs    ImportJob[]
+  auditLogs           AuditLog[]
+  refreshTokens       RefreshToken[]
+  importJobs          ImportJob[]
+  createdPosOrders    PosOrder[]     @relation("PosOrderCreatedBy")
+  voidedOrderItems    OrderItem[]    @relation("OrderItemVoidedBy")
+  receivedPayments    Payment[]      @relation("PaymentReceivedBy")
+  createdCreditNotes  CreditNote[]   @relation("CreditNoteCreatedBy")
+  createdPrintJobs    PrintJob[]     @relation("PrintJobCreatedBy")
+  grantedApprovals    Approval[]     @relation("ApprovalApprovedBy")
+  requestedApprovals  Approval[]     @relation("ApprovalRequestedBy")
 
   @@unique([tenantId, username])
+  @@unique([tenantId, id])
   @@index([tenantId])
   @@map("app_user")
 }
@@ -286,6 +319,7 @@ model SalesChannel {
 
   tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   channelPrices ChannelPrice[]
+  posOrders     PosOrder[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, id])
@@ -352,6 +386,7 @@ model MenuItem {
   variants             Variant[]
   itemAddonGroups      ItemAddonGroup[]
   outletAvailabilities ItemOutletAvailability[]
+  orderItems           OrderItem[]
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -375,6 +410,7 @@ model Variant {
   tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   item          MenuItem       @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade)
   channelPrices ChannelPrice[]
+  orderItems    OrderItem[]
 
   @@unique([tenantId, id])
   @@index([tenantId])

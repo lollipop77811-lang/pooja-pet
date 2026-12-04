@@ -1,5 +1,6 @@
 export type SidebarItemId =
   | "dashboard"
+  | "billing"
   | "menu"
   | "menu-addons"
   | "menu-availability"
@@ -23,6 +24,12 @@ export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
     label: "Dashboard",
     href: "/app",
     requiredAnyPermissions: [],
+  },
+  {
+    id: "billing",
+    label: "Billing",
+    href: "/app/billing",
+    requiredAnyPermissions: ["report.view"],
   },
   {
     id: "menu",

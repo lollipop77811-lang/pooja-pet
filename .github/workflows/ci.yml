@@ -50,8 +50,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter api prisma:generate 
+      - run: pnpm --filter "./packages/*" build
       - run: pnpm lint
       - run: pnpm --filter api exec prisma migrate deploy
       - run: pnpm --filter api exec prisma db seed
       - run: pnpm build
+      - run: pnpm --filter api test:golden
       - run: pnpm test

@@ -1,0 +1,93 @@
+enum PrinterRole {
+  RECEIPT
+  KOT
+}
+
+enum PrinterConnection {
+  LAN
+  AGENT_USB
+  BROWSER
+}
+
+enum PrintJobKind {
+  RECEIPT
+  KOT
+  TEST
+}
+
+enum PrintJobStatus {
+  QUEUED
+  SENT
+  PRINTED
+  FAILED
+}
+
+model Printer {
+  id         String            @id @default(uuid()) @db.Uuid
+  tenantId   String            @map("tenant_id") @db.Uuid
+  outletId   String            @map("outlet_id") @db.Uuid
+  name       String
+  role       PrinterRole       @default(RECEIPT)
+  connection PrinterConnection @default(LAN)
+  host       String?
+  port       Int               @default(9100)
+  paperWidth Int               @default(80) @map("paper_width")
+  isDefault  Boolean           @default(false) @map("is_default")
+  archivedAt DateTime?         @map("archived_at")
+  createdAt  DateTime          @default(now()) @map("created_at")
+  updatedAt  DateTime          @updatedAt @map("updated_at")
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet     Outlet            @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+  jobs       PrintJob[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId])
+  @@map("printer")
+}
+
+model PrintDevice {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  outletId   String    @map("outlet_id") @db.Uuid
+  name       String
+  tokenHash  String    @unique @map("token_hash")
+  lastSeenAt DateTime? @map("last_seen_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet     Outlet    @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId])
+  @@map("print_device")
+}
+
+model PrintJob {
+  id        String         @id @default(uuid()) @db.Uuid
+  tenantId  String         @map("tenant_id") @db.Uuid
+  outletId  String         @map("outlet_id") @db.Uuid
+  printerId String         @map("printer_id") @db.Uuid
+  kind      PrintJobKind
+  payload   String
+  status    PrintJobStatus @default(QUEUED)
+  attempts  Int            @default(0)
+  sentAt    DateTime?      @map("sent_at")
+  error     String?
+  createdBy String         @map("created_by") @db.Uuid
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet    Outlet         @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+  printer   Printer        @relation(fields: [tenantId, printerId], references: [tenantId, id], onDelete: Restrict)
+  creator   AppUser        @relation("PrintJobCreatedBy", fields: [tenantId, createdBy], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId])
+  @@index([tenantId, outletId, status])
+  @@map("print_job")
+}

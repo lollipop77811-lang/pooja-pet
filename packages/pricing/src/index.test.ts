@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   assertPaise,
+  calculateBill,
   formatRupees,
   rupeesToPaise,
   splitTax,
+  type GstScheme,
 } from "./index.js";
 
 describe("assertPaise", () => {
@@ -345,6 +347,299 @@ describe("rupeesToPaise", () => {
   it("rejects >2 decimals, negatives, commas, and non-numbers", () => {
     for (const invalid of ["1.005", "abc", "-5", "1,000", "", ".5", "5.", "+10"]) {
       expect(() => rupeesToPaise(invalid)).toThrow(RangeError);
+    }
+  });
+});
+
+describe("calculateBill", () => {
+  it("calculates exclusive and inclusive bills with mixed 5% food and 18% beverage rates", () => {
+    // Exclusive: 2x ₹200 food (5%) + 1x ₹100 + ₹20 addon beverage (18%)
+    const excl = calculateBill({
+      lines: [
+        {
+          lineId: "food-1",
+          unitPricePaise: 20000,
+          addonPricesPaise: [],
+          qty: 2,
+          taxRateBp: 500,
+        },
+        {
+          lineId: "bev-1",
+          unitPricePaise: 10000,
+          addonPricesPaise: [2000],
+          qty: 1,
+          taxRateBp: 1800,
+        },
+      ],
+      pricesIncludeGst: false,
+      gstScheme: "REGULAR",
+      roundOff: false,
+    });
+
+    expect(excl.documentType).toBe("TAX_INVOICE");
+    expect(excl.totals).toEqual({
+      grossPaise: 52000,
+      discountPaise: 0,
+      taxablePaise: 52000,
+      cgstPaise: 2080, // 1000 + 1080
+      sgstPaise: 2080, // 1000 + 1080
+      serviceChargePaise: 0,
+      serviceChargeTaxPaise: 0,
+      roundOffPaise: 0,
+      grandTotalPaise: 56160,
+    });
+    expect(excl.taxSummary).toEqual([
+      { rateBp: 500, taxablePaise: 40000, cgstPaise: 1000, sgstPaise: 1000, taxPaise: 2000 },
+      { rateBp: 1800, taxablePaise: 12000, cgstPaise: 1080, sgstPaise: 1080, taxPaise: 2160 },
+    ]);
+
+    // Inclusive: ₹210.00 (5%) -> base ₹200 + ₹10 tax; ₹118.00 (18%) -> base ₹100 + ₹18 tax
+    const incl = calculateBill({
+      lines: [
+        { lineId: "food-1", unitPricePaise: 21000, addonPricesPaise: [], qty: 1, taxRateBp: 500 },
+        { lineId: "bev-1", unitPricePaise: 11800, addonPricesPaise: [], qty: 1, taxRateBp: 1800 },
+      ],
+      pricesIncludeGst: true,
+      gstScheme: "REGULAR",
+      roundOff: false,
+    });
+    expect(incl.totals.taxablePaise).toBe(30000);
+    expect(incl.totals.cgstPaise).toBe(1400);
+    expect(incl.totals.sgstPaise).toBe(1400);
+    expect(incl.totals.grandTotalPaise).toBe(32800);
+  });
+
+  it("applies line and order discounts together and apportions uneven percent order discounts via largest-remainder", () => {
+    // 3 equal lines of ₹100.00 (10000 paise) -> sum = 30000 paise.
+    // 1% order discount = 300 paise? Let's use 10000 * 3 lines = 30000, orderDiscount 333 bp (3.33%)
+    // 30000 * 333 / 10000 = 999 paise; 999 / 3 = 333 each.
+    // To force uneven remainder across 3 equal lines: 10001 paise? No, 10000 * 3 = 30000, 1000 bp = 3000.
+    // Use lines of 10000, 10000, 10000 with orderDiscount AMOUNT 100 paise -> 34, 33, 33 = 100!
+    // Or PERCENT 33 bp on 30000 -> 99 -> 33 each; PERCENT 1000 bp (10%) on 10001, 10001, 10001 -> sum 30003 -> 10% = 3000 paise -> 1000, 1000, 1000!
+    // Let's use 10003, 10003, 10004 (sum = 30010), 10% = 3001 paise -> shares must sum to 3001!
+    const bill = calculateBill({
+      lines: [
+        {
+          lineId: "l1",
+          unitPricePaise: 11003,
+          addonPricesPaise: [],
+          qty: 1,
+          taxRateBp: 500,
+          lineDiscount: { type: "AMOUNT", value: 1000 }, // net = 10003
+        },
+        {
+          lineId: "l2",
+          unitPricePaise: 10003,
+          addonPricesPaise: [],
+          qty: 1,
+          taxRateBp: 500,
+        },
+        {
+          lineId: "l3",
+          unitPricePaise: 10004,
+          addonPricesPaise: [],
+          qty: 1,
+          taxRateBp: 500,
+        },
+      ],
+      orderDiscount: { type: "PERCENT", value: 1000 }, // 10% of 30010 = 3001
+      pricesIncludeGst: false,
+      gstScheme: "REGULAR",
+      roundOff: false,
+    });
+
+    const orderShares = bill.lines.map((l) => l.orderDiscountPaise);
+    expect(orderShares.reduce((a, b) => a + b, 0)).toBe(3001);
+    expect(bill.totals.discountPaise).toBe(4001); // 1000 line + 3001 order
+    expect(bill.totals.taxablePaise).toBe(31010 - 4001);
+  });
+
+  it("caps discounts larger than the bill and rejects qty 0", () => {
+    const capped = calculateBill({
+      lines: [
+        {
+          lineId: "l1",
+          unitPricePaise: 10000,
+          addonPricesPaise: [],
+          qty: 1,
+          taxRateBp: 500,
+          lineDiscount: { type: "AMOUNT", value: 50000 },
+        },
+        {
+          lineId: "l2",
+          unitPricePaise: 10000,
+          addonPricesPaise: [],
+          qty: 1,
+          taxRateBp: 500,
+        },
+      ],
+      orderDiscount: { type: "AMOUNT", value: 99999 },
+      pricesIncludeGst: false,
+      gstScheme: "REGULAR",
+      roundOff: false,
+    });
+
+    expect(capped.totals.discountPaise).toBe(20000);
+    expect(capped.totals.taxablePaise).toBe(0);
+    expect(capped.totals.grandTotalPaise).toBe(0);
+
+    expect(() =>
+      calculateBill({
+        lines: [
+          {
+            lineId: "bad",
+            unitPricePaise: 10000,
+            addonPricesPaise: [],
+            qty: 0,
+            taxRateBp: 500,
+          },
+        ],
+        pricesIncludeGst: false,
+        gstScheme: "REGULAR",
+        roundOff: false,
+      })
+    ).toThrow(RangeError);
+  });
+
+  it("handles COMPOSITION and UNREGISTERED schemes as BILL_OF_SUPPLY with 0 tax", () => {
+    for (const scheme of ["COMPOSITION", "UNREGISTERED"] as const) {
+      const bill = calculateBill({
+        lines: [
+          { lineId: "l1", unitPricePaise: 20000, addonPricesPaise: [], qty: 1, taxRateBp: 1800 },
+        ],
+        pricesIncludeGst: true,
+        gstScheme: scheme,
+        serviceCharge: { rateBp: 1000, taxRateBp: 1800 },
+        roundOff: false,
+      });
+
+      expect(bill.documentType).toBe("BILL_OF_SUPPLY");
+      expect(bill.totals.cgstPaise).toBe(0);
+      expect(bill.totals.sgstPaise).toBe(0);
+      expect(bill.totals.serviceChargePaise).toBe(2000);
+      expect(bill.totals.serviceChargeTaxPaise).toBe(0);
+      expect(bill.totals.grandTotalPaise).toBe(22000);
+      expect(bill.taxSummary).toEqual([
+        { rateBp: 0, taxablePaise: 20000, cgstPaise: 0, sgstPaise: 0, taxPaise: 0 },
+      ]);
+    }
+  });
+
+  it("computes service charge on taxable value and applies nearest-rupee roundOff (up, down, and .50)", () => {
+    // 10000 taxable + 5% SC (500 paise) + 18% tax on SC (90 paise) = 10590 -> with 5% item tax (500) = 11090
+    const withSc = calculateBill({
+      lines: [
+        { lineId: "l1", unitPricePaise: 10000, addonPricesPaise: [], qty: 1, taxRateBp: 500 },
+      ],
+      pricesIncludeGst: false,
+      gstScheme: "REGULAR",
+      serviceCharge: { rateBp: 500, taxRateBp: 1800 },
+      roundOff: false,
+    });
+    expect(withSc.totals.serviceChargePaise).toBe(500);
+    expect(withSc.totals.serviceChargeTaxPaise).toBe(90);
+    expect(withSc.totals.grandTotalPaise).toBe(11090);
+
+    // Round down: 10049 -> 10000 (-49)
+    const down = calculateBill({
+      lines: [{ lineId: "l1", unitPricePaise: 10049, addonPricesPaise: [], qty: 1, taxRateBp: 0 }],
+      pricesIncludeGst: false,
+      gstScheme: "REGULAR",
+      roundOff: true,
+    });
+    expect(down.totals.roundOffPaise).toBe(-49);
+    expect(down.totals.grandTotalPaise).toBe(10000);
+
+    // Round up at .50: 10050 -> 10100 (+50)
+    const half = calculateBill({
+      lines: [{ lineId: "l1", unitPricePaise: 10050, addonPricesPaise: [], qty: 1, taxRateBp: 0 }],
+      pricesIncludeGst: false,
+      gstScheme: "REGULAR",
+      roundOff: true,
+    });
+    expect(half.totals.roundOffPaise).toBe(50);
+    expect(half.totals.grandTotalPaise).toBe(10100);
+
+    // Round up: 10051 -> 10100 (+49)
+    const up = calculateBill({
+      lines: [{ lineId: "l1", unitPricePaise: 10051, addonPricesPaise: [], qty: 1, taxRateBp: 0 }],
+      pricesIncludeGst: false,
+      gstScheme: "REGULAR",
+      roundOff: true,
+    });
+    expect(up.totals.roundOffPaise).toBe(49);
+    expect(up.totals.grandTotalPaise).toBe(10100);
+  });
+
+  it("satisfies accounting invariants across 1,000 randomized bills", () => {
+    // Deterministic LCG PRNG for reproducible property test
+    let seed = 133742;
+    const nextInt = (maxExclusive: number): number => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed % maxExclusive;
+    };
+
+    const rates = [0, 500, 1200, 1800, 2800];
+    const schemes: GstScheme[] = ["REGULAR", "COMPOSITION", "UNREGISTERED"];
+
+    for (let i = 0; i < 1000; i++) {
+      const lineCount = 1 + nextInt(6);
+      const lines = Array.from({ length: lineCount }, (_, idx) => ({
+        lineId: `line-${idx}`,
+        unitPricePaise: nextInt(100_000),
+        addonPricesPaise: Array.from({ length: nextInt(3) }, () => nextInt(10_000)),
+        qty: 1 + nextInt(5),
+        taxRateBp: rates[nextInt(rates.length)],
+        ...(nextInt(2) === 1
+          ? {
+              lineDiscount:
+                nextInt(2) === 0
+                  ? ({ type: "PERCENT", value: nextInt(5000) } as const)
+                  : ({ type: "AMOUNT", value: nextInt(20_000) } as const),
+            }
+          : {}),
+      }));
+
+      const bill = calculateBill({
+        lines,
+        ...(nextInt(2) === 1
+          ? {
+              orderDiscount:
+                nextInt(2) === 0
+                  ? ({ type: "PERCENT", value: nextInt(5000) } as const)
+                  : ({ type: "AMOUNT", value: nextInt(50_000) } as const),
+            }
+          : {}),
+        pricesIncludeGst: nextInt(2) === 1,
+        gstScheme: schemes[nextInt(schemes.length)],
+        ...(nextInt(2) === 1
+          ? { serviceCharge: { rateBp: nextInt(1500), taxRateBp: 1800 } }
+          : {}),
+        roundOff: nextInt(2) === 1,
+      });
+
+      const t = bill.totals;
+      const lineTax = t.cgstPaise + t.sgstPaise;
+      expect(t.grandTotalPaise).toBe(
+        t.taxablePaise + lineTax + t.serviceChargePaise + t.serviceChargeTaxPaise + t.roundOffPaise
+      );
+
+      for (const val of [
+        t.grossPaise,
+        t.discountPaise,
+        t.taxablePaise,
+        t.cgstPaise,
+        t.sgstPaise,
+        t.serviceChargePaise,
+        t.serviceChargeTaxPaise,
+        t.grandTotalPaise,
+      ]) {
+        expect(Number.isSafeInteger(val)).toBe(true);
+        expect(val).toBeGreaterThanOrEqual(0);
+      }
+      expect(Number.isSafeInteger(t.roundOffPaise)).toBe(true);
+      expect(t.roundOffPaise).toBeGreaterThanOrEqual(-49);
+      expect(t.roundOffPaise).toBeLessThanOrEqual(50);
     }
   });
 });

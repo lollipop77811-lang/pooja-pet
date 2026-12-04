@@ -228,6 +228,7 @@ describe('PIN Login Integration Tests', () => {
     const me = meRes.body as MeResponse;
     expect(me.outlets.map((o) => o.id)).toEqual([outletA.id]);
     expect(me.permissions.sort()).toEqual([
+      'discount.apply',
       'item.toggle',
       'order.create',
       'payment.collect',

@@ -1,0 +1,195 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`packages/receipt > renders 58mm ESC/POS text snapshot with wrapped long item names and aligned totals 1`] = `
+"  Spice Garden
+Hospitality Pvt
+      Ltd
+    12th Main, Koramangala,
+           Bengaluru
+     GSTIN: 29ABCDE1234F1Z5
+   FSSAI Lic: 11223344556677
+--------------------------------
+          Tax Invoice
+--------------------------------
+Inv:                      Ord #7
+KOR/26-27/000123                
+Date: 02 Dec 2026, 04:15 pm IST
+Type: DINE_IN | Table: T4
+Cashier: Ravi
+================================
+Item             Qty  Rate   Amt
+--------------------------------
+Paneer Butter      2250.00600.00
+Masala with                     
+Extra Cashew                    
+Gravy (Full)                    
+  + Butter Naan            50.00
+Masala Chai        1 40.00 40.00
+--------------------------------
+Subtotal                  640.00
+Discount                  -40.00
+Service Charge             30.00
+Taxable (5%)              600.00
+CGST (2.5%)                15.00
+SGST (2.5%)                15.00
+Service Charge Tax          1.50
+Round Off                  -0.15
+================================
+GRAND TOTAL            Rs.661.35
+================================
+Payments
+UPI (UPI-123)             300.00
+CASH                      361.35
+  Change                   38.65
+--------------------------------
+   [QR: Scan to pay / verify]
+upi://pay?pa=spice@upi&am=661.35
+    Thank you! Visit again."
+`;
+
+exports[`packages/receipt > renders 80mm ESC/POS text snapshot and HTML snapshots 1`] = `
+"Spice Garden Hospitality
+        Pvt Ltd
+       12th Main, Koramangala, Bengaluru
+             GSTIN: 29ABCDE1234F1Z5
+           FSSAI Lic: 11223344556677
+------------------------------------------------
+                  Tax Invoice
+------------------------------------------------
+Inv: KOR/26-27/000123                     Ord #7
+Date: 02 Dec 2026, 04:15 pm IST
+Type: DINE_IN | Table: T4
+Cashier: Ravi
+================================================
+Item                       Qty     Rate      Amt
+------------------------------------------------
+Paneer Butter Masala         2   250.00   600.00
+with Extra Cashew Gravy                         
+(Full)                                          
+  + Butter Naan                            50.00
+Masala Chai                  1    40.00    40.00
+------------------------------------------------
+Subtotal                                  640.00
+Discount                                  -40.00
+Service Charge                             30.00
+Taxable (5%)                              600.00
+CGST (2.5%)                                15.00
+SGST (2.5%)                                15.00
+Service Charge Tax                          1.50
+Round Off                                  -0.15
+================================================
+GRAND TOTAL                            Rs.661.35
+================================================
+Payments
+UPI (UPI-123)                             300.00
+CASH                                      361.35
+  Change                                   38.65
+------------------------------------------------
+           [QR: Scan to pay / verify]
+        upi://pay?pa=spice@upi&am=661.35
+            Thank you! Visit again."
+`;
+
+exports[`packages/receipt > renders 80mm ESC/POS text snapshot and HTML snapshots 2`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tax Invoice - KOR/26-27/000123</title>
+  <style>
+    @page {
+      size: 80mm auto;
+      margin: 2mm;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, "Noto Sans Devanagari", "Noto Sans", "Segoe UI", sans-serif;
+      font-size: 12px;
+      line-height: 1.35;
+      color: #111;
+      background: #fff;
+    }
+    .receipt {
+      width: 80mm;
+      margin: 0 auto;
+      padding: 6px 4px;
+    }
+    .line { word-break: break-word; }
+    .align-left { text-align: left; }
+    .align-center { text-align: center; }
+    .align-right { text-align: right; }
+    .bold { font-weight: 700; }
+    .large { font-size: 1.2em; }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 4px;
+    }
+    .cell { word-break: break-word; }
+    .sep {
+      border: none;
+      border-top: 1px dashed #333;
+      margin: 4px 0;
+    }
+    .sep-double {
+      border-top: 2px solid #111;
+    }
+    .qr-box {
+      margin: 8px auto;
+      padding: 6px;
+      border: 1px dashed #666;
+      text-align: center;
+      font-size: 0.85em;
+    }
+    .qr-payload {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <main class="receipt">
+    <div class="line align-center bold large">Spice Garden Hospitality Pvt Ltd</div>
+    <div class="line align-center">12th Main, Koramangala, Bengaluru</div>
+    <div class="line align-center">GSTIN: 29ABCDE1234F1Z5</div>
+    <div class="line align-center">FSSAI Lic: 11223344556677</div>
+    <hr class="sep" />
+    <div class="line align-center bold">Tax Invoice</div>
+    <hr class="sep" />
+    <div class="row"><span class="cell align-left bold" style="width:60%">Inv: KOR/26-27/000123</span><span class="cell align-right bold" style="width:40%">Ord #7</span></div>
+    <div class="line align-left">Date: 02 Dec 2026, 04:15 pm IST</div>
+    <div class="line align-left">Type: DINE_IN  |  Table: T4</div>
+    <div class="line align-left">Cashier: Ravi</div>
+    <hr class="sep sep-double" />
+    <div class="row"><span class="cell align-left bold" style="width:46%">Item</span><span class="cell align-right bold" style="width:14%">Qty</span><span class="cell align-right bold" style="width:20%">Rate</span><span class="cell align-right bold" style="width:20%">Amt</span></div>
+    <hr class="sep" />
+    <div class="row"><span class="cell align-left" style="width:46%">Paneer Butter Masala with Extra Cashew Gravy (Full)</span><span class="cell align-right" style="width:14%">2</span><span class="cell align-right" style="width:20%">250.00</span><span class="cell align-right" style="width:20%">600.00</span></div>
+    <div class="row"><span class="cell align-left" style="width:75%">  + Butter Naan</span><span class="cell align-right" style="width:25%">50.00</span></div>
+    <div class="row"><span class="cell align-left" style="width:46%">Masala Chai</span><span class="cell align-right" style="width:14%">1</span><span class="cell align-right" style="width:20%">40.00</span><span class="cell align-right" style="width:20%">40.00</span></div>
+    <hr class="sep" />
+    <div class="row"><span class="cell align-left" style="width:60%">Subtotal</span><span class="cell align-right" style="width:40%">640.00</span></div>
+    <div class="row"><span class="cell align-left" style="width:60%">Discount</span><span class="cell align-right" style="width:40%">-40.00</span></div>
+    <div class="row"><span class="cell align-left" style="width:60%">Service Charge</span><span class="cell align-right" style="width:40%">30.00</span></div>
+    <div class="row"><span class="cell align-left" style="width:60%">Taxable (5%)</span><span class="cell align-right" style="width:40%">600.00</span></div>
+    <div class="row"><span class="cell align-left" style="width:60%">CGST (2.5%)</span><span class="cell align-right" style="width:40%">15.00</span></div>
+    <div class="row"><span class="cell align-left" style="width:60%">SGST (2.5%)</span><span class="cell align-right" style="width:40%">15.00</span></div>
+    <div class="row"><span class="cell align-left" style="width:60%">Service Charge Tax</span><span class="cell align-right" style="width:40%">1.50</span></div>
+    <div class="row"><span class="cell align-left" style="width:60%">Round Off</span><span class="cell align-right" style="width:40%">-0.15</span></div>
+    <hr class="sep sep-double" />
+    <div class="row"><span class="cell align-left bold" style="width:55%">GRAND TOTAL</span><span class="cell align-right bold" style="width:45%">₹661.35</span></div>
+    <hr class="sep sep-double" />
+    <div class="line align-left bold">Payments</div>
+    <div class="row"><span class="cell align-left" style="width:60%">UPI (UPI-123)</span><span class="cell align-right" style="width:40%">300.00</span></div>
+    <div class="row"><span class="cell align-left" style="width:60%">CASH</span><span class="cell align-right" style="width:40%">361.35</span></div>
+    <div class="row"><span class="cell align-left" style="width:60%">  Change</span><span class="cell align-right" style="width:40%">38.65</span></div>
+    <hr class="sep" />
+    <div class="qr-box"><div class="qr-label">Scan to pay / verify</div><div class="qr-payload">upi://pay?pa=spice@upi&amp;am=661.35</div></div>
+    <div class="line align-center">Thank you! Visit again.</div>
+  </main>
+</body>
+</html>"
+`;

@@ -1,0 +1,335 @@
+enum OrderType {
+  DINE_IN
+  TAKEAWAY
+  DELIVERY
+}
+
+enum AggregatorType {
+  ZOMATO
+  SWIGGY
+  OTHER
+}
+
+enum OrderStatus {
+  OPEN
+  HELD
+  BILLED
+  PAID
+  CANCELLED
+}
+
+enum OrderItemStatus {
+  ACTIVE
+  VOIDED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  CARD
+  OTHER
+}
+
+enum PaymentStatus {
+  COMPLETED
+  REFUNDED
+}
+
+enum InvoiceDocumentType {
+  TAX_INVOICE
+  BILL_OF_SUPPLY
+}
+
+enum InvoiceStatus {
+  ISSUED
+  CANCELLED
+}
+
+enum ApprovalAction {
+  VOID_ITEM
+  DISCOUNT
+  CANCEL_BILL
+  REFUND
+  REPRINT
+}
+
+// 24. dining_area: tenant_id, outlet_id, name, sort_order, archived_at
+model DiningArea {
+  id         String        @id @default(uuid()) @db.Uuid
+  tenantId   String        @map("tenant_id") @db.Uuid
+  outletId   String        @map("outlet_id") @db.Uuid
+  name       String
+  sortOrder  Int           @default(0) @map("sort_order")
+  archivedAt DateTime?     @map("archived_at")
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet     Outlet        @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+  tables     DiningTable[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId])
+  @@map("dining_area")
+}
+
+// 25. dining_table: tenant_id, outlet_id, area_id, name, seats, sort_order, archived_at
+model DiningTable {
+  id         String     @id @default(uuid()) @db.Uuid
+  tenantId   String     @map("tenant_id") @db.Uuid
+  outletId   String     @map("outlet_id") @db.Uuid
+  areaId     String     @map("area_id") @db.Uuid
+  name       String
+  seats      Int        @default(4)
+  sortOrder  Int        @default(0) @map("sort_order")
+  archivedAt DateTime?  @map("archived_at")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet     Outlet     @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+  area       DiningArea @relation(fields: [tenantId, areaId], references: [tenantId, id], onDelete: Restrict)
+  orders     PosOrder[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, areaId])
+  @@map("dining_table")
+}
+
+// 26. pos_order
+model PosOrder {
+  id                 String          @id @default(uuid()) @db.Uuid
+  tenantId           String          @map("tenant_id") @db.Uuid
+  outletId           String          @map("outlet_id") @db.Uuid
+  clientId           String          @map("client_id") @db.Uuid
+  orderNumber        Int             @map("order_number")
+  businessDate       String          @map("business_date")
+  orderType          OrderType       @map("order_type")
+  channelId          String          @map("channel_id") @db.Uuid
+  tableId            String?         @map("table_id") @db.Uuid
+  aggregator         AggregatorType?
+  aggregatorOrderRef String?         @map("aggregator_order_ref")
+  customerName       String?         @map("customer_name")
+  customerPhone      String?         @map("customer_phone")
+  guests             Int?
+  status             OrderStatus     @default(OPEN)
+  pricesIncludeGst   Boolean         @default(false) @map("prices_include_gst")
+  gstScheme          String          @default("REGULAR") @map("gst_scheme")
+  orderDiscount      Json?           @map("order_discount")
+  serviceCharge      Json?           @map("service_charge")
+  totals             Json            @default("{}")
+  notes              String?
+  version            Int             @default(1)
+  createdBy          String          @map("created_by") @db.Uuid
+  closedAt           DateTime?       @map("closed_at")
+  createdAt          DateTime        @default(now()) @map("created_at")
+  updatedAt          DateTime        @updatedAt @map("updated_at")
+
+  tenant             Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet             Outlet          @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Restrict)
+  channel            SalesChannel    @relation(fields: [tenantId, channelId], references: [tenantId, id], onDelete: Restrict)
+  table              DiningTable?    @relation(fields: [tenantId, tableId], references: [tenantId, id], onDelete: SetNull)
+  creator            AppUser         @relation("PosOrderCreatedBy", fields: [tenantId, createdBy], references: [tenantId, id], onDelete: Restrict)
+  items              OrderItem[]
+  payments           Payment[]
+  invoice            Invoice?
+  approvals          Approval[]
+
+  @@unique([tenantId, clientId])
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId, businessDate])
+  @@map("pos_order")
+}
+
+// 27. order_item
+model OrderItem {
+  id             String          @id @default(uuid()) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  orderId        String          @map("order_id") @db.Uuid
+  clientId       String          @map("client_id") @db.Uuid
+  menuItemId     String          @map("menu_item_id") @db.Uuid
+  variantId      String          @map("variant_id") @db.Uuid
+  itemName       String          @map("item_name")
+  variantName    String          @map("variant_name")
+  unitPricePaise Int             @map("unit_price_paise")
+  addons         Json            @default("[]")
+  qty            Int
+  taxRateBp      Int             @map("tax_rate_bp")
+  hsnCode        String?         @map("hsn_code")
+  lineDiscount   Json?           @map("line_discount")
+  notes          String?
+  status         OrderItemStatus @default(ACTIVE)
+  voidReason     String?         @map("void_reason")
+  voidedBy       String?         @map("voided_by") @db.Uuid
+  approvalId     String?         @map("approval_id") @db.Uuid
+  sortOrder      Int             @default(0) @map("sort_order")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order          PosOrder        @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+  menuItem       MenuItem        @relation(fields: [tenantId, menuItemId], references: [tenantId, id], onDelete: Restrict)
+  variant        Variant         @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Restrict)
+  voider         AppUser?        @relation("OrderItemVoidedBy", fields: [tenantId, voidedBy], references: [tenantId, id], onDelete: SetNull)
+  approval       Approval?       @relation(fields: [tenantId, approvalId], references: [tenantId, id], onDelete: SetNull)
+
+  @@unique([tenantId, clientId])
+  @@index([tenantId])
+  @@index([tenantId, orderId])
+  @@map("order_item")
+}
+
+// 28. payment
+model Payment {
+  id            String        @id @default(uuid()) @db.Uuid
+  tenantId      String        @map("tenant_id") @db.Uuid
+  orderId       String        @map("order_id") @db.Uuid
+  clientId      String        @map("client_id") @db.Uuid
+  method        PaymentMethod
+  amountPaise   Int           @map("amount_paise")
+  tenderedPaise Int?          @map("tendered_paise")
+  changePaise   Int?          @map("change_paise")
+  reference     String?
+  receivedBy    String        @map("received_by") @db.Uuid
+  status        PaymentStatus @default(COMPLETED)
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order         PosOrder      @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+  receiver      AppUser       @relation("PaymentReceivedBy", fields: [tenantId, receivedBy], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, clientId])
+  @@index([tenantId])
+  @@index([tenantId, orderId])
+  @@map("payment")
+}
+
+// 29. invoice
+model Invoice {
+  id             String              @id @default(uuid()) @db.Uuid
+  tenantId       String              @map("tenant_id") @db.Uuid
+  outletId       String              @map("outlet_id") @db.Uuid
+  orderId        String              @unique @map("order_id") @db.Uuid
+  documentType   InvoiceDocumentType @map("document_type")
+  series         String
+  financialYear  String              @map("financial_year")
+  sequenceNo     Int                 @map("sequence_no")
+  invoiceNumber  String              @map("invoice_number") @db.VarChar(16)
+  issuedAt       DateTime            @default(now()) @map("issued_at")
+  totals         Json
+  sellerSnapshot Json                @map("seller_snapshot")
+  status         InvoiceStatus       @default(ISSUED)
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet         Outlet              @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Restrict)
+  order          PosOrder            @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict)
+  creditNotes    CreditNote[]
+
+  @@unique([outletId, invoiceNumber])
+  @@unique([tenantId, orderId])
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId])
+  @@map("invoice")
+}
+
+// 30. invoice_sequence
+model InvoiceSequence {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  outletId      String   @map("outlet_id") @db.Uuid
+  series        String
+  financialYear String   @map("financial_year")
+  nextNo        Int      @default(1) @map("next_no")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet        Outlet   @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([outletId, series, financialYear])
+  @@index([tenantId])
+  @@map("invoice_sequence")
+}
+
+// 31. credit_note
+model CreditNote {
+  id            String        @id @default(uuid()) @db.Uuid
+  tenantId      String        @map("tenant_id") @db.Uuid
+  outletId      String        @map("outlet_id") @db.Uuid
+  invoiceId     String        @map("invoice_id") @db.Uuid
+  number        String
+  financialYear String        @map("financial_year")
+  reason        String
+  lines         Json
+  totals        Json
+  refundMethod  PaymentMethod @map("refund_method")
+  approvalId    String?       @map("approval_id") @db.Uuid
+  createdBy     String        @map("created_by") @db.Uuid
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet        Outlet        @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Restrict)
+  invoice       Invoice       @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict)
+  approval      Approval?     @relation(fields: [tenantId, approvalId], references: [tenantId, id], onDelete: SetNull)
+  creator       AppUser       @relation("CreditNoteCreatedBy", fields: [tenantId, createdBy], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([outletId, number])
+  @@index([tenantId])
+  @@index([tenantId, invoiceId])
+  @@map("credit_note")
+}
+
+// 32. approval
+model Approval {
+  id          String         @id @default(uuid()) @db.Uuid
+  tenantId    String         @map("tenant_id") @db.Uuid
+  outletId    String         @map("outlet_id") @db.Uuid
+  action      ApprovalAction
+  orderId     String?        @map("order_id") @db.Uuid
+  approvedBy  String         @map("approved_by") @db.Uuid
+  requestedBy String         @map("requested_by") @db.Uuid
+  expiresAt   DateTime       @map("expires_at")
+  usedAt      DateTime?      @map("used_at")
+  metadata    Json           @default("{}")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet      Outlet         @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+  order       PosOrder?      @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: SetNull)
+  approver    AppUser        @relation("ApprovalApprovedBy", fields: [tenantId, approvedBy], references: [tenantId, id], onDelete: Restrict)
+  requester   AppUser        @relation("ApprovalRequestedBy", fields: [tenantId, requestedBy], references: [tenantId, id], onDelete: Restrict)
+  orderItems  OrderItem[]
+  creditNotes CreditNote[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId])
+  @@map("approval")
+}
+
+// 33. order_sequence
+model OrderSequence {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  outletId     String   @map("outlet_id") @db.Uuid
+  businessDate String   @map("business_date")
+  nextNo       Int      @default(1) @map("next_no")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet       Outlet   @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([outletId, businessDate])
+  @@index([tenantId])
+  @@map("order_sequence")
+}

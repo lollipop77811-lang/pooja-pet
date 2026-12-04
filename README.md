@@ -50,6 +50,16 @@ pnpm --filter dashboard dev
 
 # Super Admin Console (http://localhost:3002)
 pnpm --filter admin dev
+
+# POS PWA (http://localhost:3003)
+pnpm --filter pos dev
+
+# Print Agent (pairs with a 6-digit code from /app/settings/printers)
+pnpm --filter print-agent dev -- --api http://localhost:3000 --code <6-digit-code> --name "Front Counter"
+
+# Development Virtual Receipt Printer (TCP :9100, Preview http://localhost:9200)
+pnpm virtual-printer
+# Fault simulation options: --offline, --slow 6000, --paper-out, --width 58|80
 ```
 
 In development, OTP codes for `/signup` and `/login` are logged to the API server console via `ConsoleOtpSender`.
@@ -60,7 +70,9 @@ In development, OTP codes for `/signup` and `/login` are logged to the API serve
 pnpm lint
 pnpm build
 pnpm test
+pnpm --filter api test:golden
 pnpm --filter dashboard test:e2e
+pnpm --filter pos test:e2e
 ```
 
 Note: `apps/api` integration tests and `pnpm --filter dashboard test:e2e` require Docker PostgreSQL and Redis to be running (`docker compose up -d`).

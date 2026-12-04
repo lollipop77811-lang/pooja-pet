@@ -111,10 +111,26 @@ export class JwtAuthGuard implements CanActivate {
 
   private extractBearerToken(request: RequestWithUser): string | null {
     const authHeader = request.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return null;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.slice('Bearer '.length).trim();
+      if (token.length > 0) {
+        return token;
+      }
     }
-    const token = authHeader.slice('Bearer '.length).trim();
-    return token.length > 0 ? token : null;
+
+    const cookieHeader = request.headers.cookie;
+    if (cookieHeader) {
+      for (const pair of cookieHeader.split(';')) {
+        const eqIdx = pair.indexOf('=');
+        if (eqIdx === -1) continue;
+        const name = pair.slice(0, eqIdx).trim();
+        if (name === 'pos_access_token') {
+          const val = decodeURIComponent(pair.slice(eqIdx + 1).trim());
+          return val.length > 0 ? val : null;
+        }
+      }
+    }
+
+    return null;
   }
 }

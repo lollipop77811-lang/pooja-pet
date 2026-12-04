@@ -1,0 +1,124 @@
+export type ReceiptPaperWidthEscPos = 58 | 80;
+export type ReceiptPaperWidthHtml = 58 | 80 | 'A4';
+
+export interface ReceiptAddonInput {
+  name: string;
+  englishName?: string | null;
+  pricePaise: number;
+}
+
+export interface ReceiptItemInput {
+  itemName: string;
+  englishName?: string | null;
+  variantName?: string | null;
+  addons?: ReceiptAddonInput[];
+  qty: number;
+  unitPricePaise: number;
+  lineTotalPaise: number;
+}
+
+export interface ReceiptTaxSummaryInput {
+  rateBp: number;
+  taxablePaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  taxPaise: number;
+}
+
+export interface ReceiptTotalsInput {
+  grossPaise: number;
+  discountPaise: number;
+  taxablePaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  serviceChargePaise: number;
+  serviceChargeTaxPaise: number;
+  roundOffPaise: number;
+  grandTotalPaise: number;
+  taxSummary?: ReceiptTaxSummaryInput[];
+}
+
+export interface ReceiptPaymentInput {
+  method: string;
+  amountPaise: number;
+  tenderedPaise?: number | null;
+  changePaise?: number | null;
+  reference?: string | null;
+}
+
+export interface ReceiptSellerSnapshot {
+  legalName: string;
+  outletName?: string | null;
+  address?: string | null;
+  gstin?: string | null;
+  fssaiNumber?: string | null;
+  gstScheme?: 'REGULAR' | 'COMPOSITION' | 'UNREGISTERED' | string;
+}
+
+export interface ReceiptInvoiceInput {
+  invoiceNumber: string;
+  documentType: 'TAX_INVOICE' | 'BILL_OF_SUPPLY';
+  status: 'ISSUED' | 'CANCELLED';
+  issuedAt: Date | string;
+  sellerSnapshot: ReceiptSellerSnapshot;
+  orderNumber: number;
+  orderType: string;
+  tableName?: string | null;
+  cashierName?: string | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  items: ReceiptItemInput[];
+  totals: ReceiptTotalsInput;
+  payments: ReceiptPaymentInput[];
+  qrPayload?: string | null;
+}
+
+export interface BuildReceiptOptions {
+  isReprint?: boolean;
+  footerText?: string | null;
+  qrPayload?: string | null;
+}
+
+export interface ReceiptTextBlock {
+  type: 'text';
+  text: string;
+  escPosText?: string;
+  align: 'left' | 'center' | 'right';
+  bold?: boolean;
+  size?: 'normal' | 'large';
+}
+
+export interface ReceiptColumnCell {
+  text: string;
+  escPosText?: string;
+  align: 'left' | 'right';
+  widthRatio: number;
+  bold?: boolean;
+}
+
+export interface ReceiptColumnsBlock {
+  type: 'columns';
+  columns: ReceiptColumnCell[];
+}
+
+export interface ReceiptSeparatorBlock {
+  type: 'separator';
+  char?: '-' | '=';
+}
+
+export interface ReceiptQrBlock {
+  type: 'qr';
+  payload: string;
+  label?: string;
+}
+
+export type ReceiptBlock =
+  | ReceiptTextBlock
+  | ReceiptColumnsBlock
+  | ReceiptSeparatorBlock
+  | ReceiptQrBlock;
+
+export interface ReceiptDocument {
+  title: string;
+  blocks: ReceiptBlock[];
+}

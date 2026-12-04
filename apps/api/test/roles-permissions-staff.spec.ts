@@ -300,6 +300,7 @@ describe('Roles, Permissions, /me & Staff Integration Tests', () => {
     expect(cashierMe.user.id).toBe(cashier.id);
     expect(cashierMe.role.name).toBe('Cashier');
     expect(cashierMe.permissions.sort()).toEqual([
+      'discount.apply',
       'item.toggle',
       'order.create',
       'payment.collect',

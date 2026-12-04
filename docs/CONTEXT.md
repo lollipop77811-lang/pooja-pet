@@ -22,3 +22,13 @@ Rules that never change:
 13. Every menu write increments tenant.menu_version inside the same transaction, and writes an audit_log row.
 14. Menu rows are archived, never deleted, because past bills must still show what was sold.
 15. Use composite foreign keys (tenant_id, id) so a row can never reference a row of another tenant.
+
+## Orders and billing rules (added in Stage 3)
+20. The API recalculates every order and bill total with packages/pricing. Totals sent by a client are ignored.
+21. Every POS write (create order, add items, payment, settle) carries a client-generated uuid (client_id). Repeating a request with the same client_id returns the original result and creates nothing new.
+22. Order lines snapshot item name, variant name, unit price, add-ons and tax rate when added. Menu changes never alter existing orders or bills.
+23. An issued invoice is never edited or deleted. Corrections and cancellations create a credit note.
+24. Invoice numbers are consecutive and gapless per outlet, series and financial year (April-March), at most 16 characters, and are allocated inside the same transaction that issues the invoice.
+25. Voids, discounts above the outlet limit, and bill cancellation need a manager approval recorded with who approved it.
+26. Outlets have a GST scheme: REGULAR (tax invoice with CGST/SGST), COMPOSITION or UNREGISTERED (Bill of Supply, no tax charged).
+27. Concurrent edits to the same order use optimistic locking (a version column). A stale update returns 409.

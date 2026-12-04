@@ -1,6 +1,7 @@
 export const GLOBAL_PERMISSIONS = [
   { code: 'order.create', description: 'Create orders' },
   { code: 'payment.collect', description: 'Collect payments' },
+  { code: 'discount.apply', description: 'Apply discounts to orders' },
   { code: 'bill.void', description: 'Void bills' },
   { code: 'kitchen.update', description: 'Update kitchen order status' },
   { code: 'menu.edit', description: 'Create and edit menu items' },
@@ -23,7 +24,7 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<string, readonly PermissionCode[]> 
   Manager: ALL_PERMISSION_CODES.filter(
     (code) => code !== 'salary.view' && code !== 'settings.manage' && code !== 'outlet.manage',
   ),
-  Cashier: ['order.create', 'payment.collect', 'item.toggle'],
+  Cashier: ['order.create', 'payment.collect', 'item.toggle', 'discount.apply'],
   Waiter: ['order.create'],
   Kitchen: ['kitchen.update', 'item.toggle'],
   Store: ['stock.manage'],

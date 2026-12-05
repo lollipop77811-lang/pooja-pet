@@ -122,6 +122,15 @@ export class UpdateOrderItemDto {
   @IsString()
   @MaxLength(500)
   notes?: string | null;
+
+  @IsOptional()
+  @IsUUID()
+  approvalId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  reason?: string;
 }
 
 export class OrderVersionDto {
@@ -164,6 +173,15 @@ export class UpdateOrderDto {
   @IsString()
   @MaxLength(500)
   notes?: string | null;
+
+  @IsOptional()
+  @IsUUID()
+  approvalId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  reason?: string;
 }
 
 export class CancelOrderDto {

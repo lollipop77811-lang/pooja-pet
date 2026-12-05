@@ -79,6 +79,33 @@ export interface BuildReceiptOptions {
   qrPayload?: string | null;
 }
 
+export interface ReceiptKotItemInput {
+  itemName: string;
+  variantName?: string | null;
+  addons?: Array<{ name: string }>;
+  qty: number;
+  notes?: string | null;
+}
+
+export interface ReceiptKotInput {
+  stationName: string;
+  kotNumber: number;
+  kind: 'NEW' | 'CANCEL';
+  orderNumber: number;
+  orderType: string;
+  tableName?: string | null;
+  aggregator?: string | null;
+  aggregatorOrderRef?: string | null;
+  staffName?: string | null;
+  sentAt: Date | string;
+  items: ReceiptKotItemInput[];
+}
+
+export interface BuildKotOptions {
+  isReprint?: boolean;
+  reprintCount?: number;
+}
+
 export interface ReceiptTextBlock {
   type: 'text';
   text: string;

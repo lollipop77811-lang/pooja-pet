@@ -5,6 +5,9 @@ import type {
   CreateApprovalResponse,
   CreateOrderRequest,
   InvoiceSummary,
+  KitchenStationSummary,
+  KotFeedItem,
+  KotStatus,
   MenuVersionResponse,
   MeResponse,
   PinLoginRequest,
@@ -13,6 +16,8 @@ import type {
   PosOrderSummary,
   PrintInvoiceRequest,
   PrintInvoiceResponse,
+  SendKotRequest,
+  SendKotResponse,
   SettleOrderRequest,
   TableStatusItem,
   UpdateOrderItemRequest,
@@ -228,5 +233,89 @@ export async function printInvoice(
   return apiFetch<PrintInvoiceResponse>(`/invoices/${invoiceId}/print`, {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchKitchenStations(outletId: string): Promise<KitchenStationSummary[]> {
+  return apiFetch<KitchenStationSummary[]>(`/outlets/${outletId}/stations`);
+}
+
+export async function fetchKots(params: {
+  outletId: string;
+  stationId?: string;
+  since?: string;
+}): Promise<KotFeedItem[]> {
+  const qs = new URLSearchParams({ outletId: params.outletId });
+  if (params.stationId) {
+    qs.set('stationId', params.stationId);
+  }
+  if (params.since) {
+    qs.set('since', params.since);
+  }
+  return apiFetch<KotFeedItem[]>(`/kots?${qs.toString()}`);
+}
+
+export async function sendOrderKot(
+  orderId: string,
+  payload: SendKotRequest,
+): Promise<SendKotResponse> {
+  return apiFetch<SendKotResponse>(`/orders/${orderId}/send-kot`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateKotStatus(
+  kotId: string,
+  status: KotStatus,
+  version: number,
+): Promise<KotFeedItem> {
+  return apiFetch<KotFeedItem>(`/kots/${kotId}/status`, {
+    method: 'POST',
+    body: JSON.stringify({ status, version }),
+  });
+}
+
+export async function updateKotItemStatus(
+  kotId: string,
+  kotItemId: string,
+  status: KotStatus,
+  version: number,
+): Promise<KotFeedItem> {
+  return apiFetch<KotFeedItem>(`/kots/${kotId}/items/${kotItemId}/status`, {
+    method: 'POST',
+    body: JSON.stringify({ status, version }),
+  });
+}
+
+export async function recallKot(
+  kotId: string,
+  version: number,
+  reason?: string,
+): Promise<KotFeedItem> {
+  return apiFetch<KotFeedItem>(`/kots/${kotId}/recall`, {
+    method: 'POST',
+    body: JSON.stringify({ version, ...(reason ? { reason } : {}) }),
+  });
+}
+
+export async function acknowledgeCancelKot(
+  kotId: string,
+  version: number,
+): Promise<KotFeedItem> {
+  return apiFetch<KotFeedItem>(`/kots/${kotId}/acknowledge`, {
+    method: 'POST',
+    body: JSON.stringify({ version }),
+  });
+}
+
+export async function reprintKot(kotId: string): Promise<{
+  kotId: string;
+  reprintCount: number;
+  printStatus: string;
+  html?: string;
+}> {
+  return apiFetch(`/kots/${kotId}/reprint`, {
+    method: 'POST',
   });
 }

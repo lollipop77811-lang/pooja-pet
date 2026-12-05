@@ -5,9 +5,11 @@ import {
   NotFoundException,
   type OnModuleDestroy,
   type OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import {
+  KotPrintStatus,
   type PrintDevice,
   type Printer,
   PrinterConnection,
@@ -18,8 +20,10 @@ import {
   type Prisma,
 } from '@prisma/client';
 import {
+  buildKotDocument,
   buildReceiptDocument,
   type ReceiptInvoiceInput,
+  type ReceiptKotInput,
   toEscPos,
   toHtml,
 } from '@restaurant-saas/receipt';
@@ -31,6 +35,7 @@ import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator.js';
 import { PrismaMigrateService } from '../prisma/prisma-migrate.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { RealtimeService } from '../realtime/realtime.service.js';
 import { RedisService } from '../redis/redis.service.js';
 import type {
   CreatePairCodeDto,
@@ -73,6 +78,7 @@ export class PrintingService implements OnModuleInit, OnModuleDestroy {
     private readonly redis: RedisService,
     private readonly auditService: AuditService,
     private readonly httpAdapterHost: HttpAdapterHost,
+    @Optional() private readonly realtimeService?: RealtimeService,
   ) {}
 
   onModuleInit(): void {
@@ -249,6 +255,31 @@ export class PrintingService implements OnModuleInit, OnModuleDestroy {
       where: { id: meta.deviceId },
       data: { lastSeenAt: new Date() },
     });
+
+    const kotId = await this.syncKotPrintStatusFromJob(
+      meta.tenantId,
+      msg.jobId as string,
+      nextStatus,
+    );
+
+    if (nextStatus === PrintJobStatus.FAILED) {
+      const failedJob = await this.prisma.withTenant(meta.tenantId, async (tx) => {
+        return tx.printJob.findFirst({
+          where: { id: msg.jobId as string, tenantId: meta.tenantId },
+          select: { id: true, printerId: true, kind: true },
+        });
+      });
+      if (failedJob) {
+        await this.realtimeService?.emitPrintFailed({
+          outletId: meta.outletId,
+          printerId: failedJob.printerId,
+          jobId: failedJob.id,
+          kind: failedJob.kind,
+          ...(kotId ? { kotId } : {}),
+          error: errorText,
+        });
+      }
+    }
   }
 
   async listPrinters(user: AuthenticatedUser, outletId: string): Promise<Printer[]> {
@@ -881,21 +912,323 @@ export class PrintingService implements OnModuleInit, OnModuleDestroy {
         });
         outletsToDispatch.set(job.outletId, job.tenantId);
       } else {
-        await this.prisma.withTenant(job.tenantId, async (tx) => {
+        const timeoutError = `Print agent did not acknowledge within ${Math.floor(timeoutMs / 1000)}s after ${MAX_JOB_ATTEMPTS} attempts`;
+        const failedJob = await this.prisma.withTenant(job.tenantId, async (tx) => {
           await tx.printJob.updateMany({
             where: { id: job.id, tenantId: job.tenantId, status: PrintJobStatus.SENT },
             data: {
               status: PrintJobStatus.FAILED,
-              error: `Print agent did not acknowledge within ${Math.floor(timeoutMs / 1000)}s after ${MAX_JOB_ATTEMPTS} attempts`,
+              error: timeoutError,
             },
           });
+          return tx.printJob.findFirst({
+            where: { id: job.id, tenantId: job.tenantId },
+            select: { id: true, printerId: true, kind: true },
+          });
         });
+        const kotId = await this.syncKotPrintStatusFromJob(
+          job.tenantId,
+          job.id,
+          PrintJobStatus.FAILED,
+        );
+        if (failedJob) {
+          await this.realtimeService?.emitPrintFailed({
+            outletId: job.outletId,
+            printerId: failedJob.printerId,
+            jobId: failedJob.id,
+            kind: failedJob.kind,
+            ...(kotId ? { kotId } : {}),
+            error: timeoutError,
+          });
+        }
       }
     }
 
     for (const [outletId, tenantId] of outletsToDispatch.entries()) {
       await this.dispatchQueuedJobsForOutlet(tenantId, outletId);
     }
+  }
+
+  async queueKotPrint(
+    kotIds: string[],
+    tenantId: string,
+    options: { isReprint?: boolean; reprintCount?: number } = {},
+  ): Promise<void> {
+    for (const kotId of kotIds) {
+      try {
+        const queued = await this.prisma.withTenant(tenantId, async (tx) => {
+          const kot = await tx.kot.findFirst({
+            where: { id: kotId, tenantId },
+            include: {
+              station: {
+                include: {
+                  printers: {
+                    include: {
+                      printer: true,
+                    },
+                  },
+                },
+              },
+              items: { orderBy: { createdAt: 'asc' } },
+              creator: { select: { name: true } },
+              order: {
+                select: {
+                  orderNumber: true,
+                  orderType: true,
+                  aggregator: true,
+                  aggregatorOrderRef: true,
+                  table: { select: { name: true } },
+                },
+              },
+            },
+          });
+          if (!kot) {
+            return null;
+          }
+
+          const printers = kot.station.printers
+            .map((sp) => sp.printer)
+            .filter(
+              (p) =>
+                p.archivedAt === null &&
+                (p.connection === PrinterConnection.LAN ||
+                  p.connection === PrinterConnection.AGENT_USB),
+            );
+
+          if (printers.length === 0) {
+            return null;
+          }
+
+          const kotInput: ReceiptKotInput = {
+            stationName: kot.station.name,
+            kotNumber: kot.kotNumber,
+            kind: kot.kind,
+            orderNumber: kot.order.orderNumber,
+            orderType: kot.order.orderType,
+            tableName: kot.order.table?.name ?? null,
+            aggregator: kot.order.aggregator ?? null,
+            aggregatorOrderRef: kot.order.aggregatorOrderRef ?? null,
+            staffName: kot.creator.name,
+            sentAt: kot.sentAt,
+            items: kot.items.map((item) => ({
+              itemName: item.itemName,
+              variantName: item.variantName,
+              addons: Array.isArray(item.addons)
+                ? (item.addons as Array<{ name: string }>)
+                : [],
+              qty: item.qty,
+              notes: item.notes,
+            })),
+          };
+
+          const doc = buildKotDocument(kotInput, options);
+          const createdJobIds: string[] = [];
+
+          for (const printer of printers) {
+            const escPosBuf = toEscPos(doc, {
+              paperWidth: printer.paperWidth === 58 ? 58 : 80,
+              beep: true,
+            });
+
+            const job = await tx.printJob.create({
+              data: {
+                tenantId,
+                outletId: kot.outletId,
+                printerId: printer.id,
+                kind: PrintJobKind.KOT,
+                payload: escPosBuf.toString('base64'),
+                status: PrintJobStatus.QUEUED,
+                createdBy: kot.createdBy,
+              },
+            });
+            createdJobIds.push(job.id);
+          }
+
+          await tx.kot.update({
+            where: { id: kot.id },
+            data: { printStatus: KotPrintStatus.QUEUED },
+          });
+
+          return { outletId: kot.outletId, createdJobIds };
+        });
+
+        if (queued) {
+          for (const jobId of queued.createdJobIds) {
+            await this.redis.set(`printjob:kot:${jobId}`, kotId, 'EX', 86400);
+          }
+          await this.dispatchQueuedJobsForOutlet(tenantId, queued.outletId);
+        }
+      } catch {
+        // Print failures must never fail or block order/KOT requests.
+        try {
+          const failedKot = await this.prisma.withTenant(tenantId, async (tx) => {
+            await tx.kot.updateMany({
+              where: { id: kotId, tenantId },
+              data: { printStatus: KotPrintStatus.FAILED },
+            });
+            return tx.kot.findFirst({
+              where: { id: kotId, tenantId },
+              select: { outletId: true },
+            });
+          });
+          if (failedKot) {
+            await this.realtimeService?.emitPrintFailed({
+              outletId: failedKot.outletId,
+              printerId: 'unknown',
+              jobId: kotId,
+              kind: PrintJobKind.KOT,
+              kotId,
+              error: 'Failed to queue KOT print job',
+            });
+          }
+        } catch {
+          // Best-effort status update.
+        }
+      }
+    }
+  }
+
+  async printKotReprint(
+    user: AuthenticatedUser,
+    kotId: string,
+    ip: string,
+  ): Promise<{ kotId: string; reprintCount: number; printStatus: KotPrintStatus; html?: string }> {
+    const updated = await this.prisma.withTenant(user.tenantId, async (tx) => {
+      const kot = await tx.kot.findFirst({
+        where: { id: kotId, tenantId: user.tenantId },
+        include: {
+          station: {
+            include: {
+              printers: { include: { printer: true } },
+            },
+          },
+          items: { orderBy: { createdAt: 'asc' } },
+          creator: { select: { name: true } },
+          order: {
+            select: {
+              orderNumber: true,
+              orderType: true,
+              aggregator: true,
+              aggregatorOrderRef: true,
+              table: { select: { name: true } },
+            },
+          },
+        },
+      });
+      if (!kot) {
+        throw new NotFoundException('KOT not found');
+      }
+      await this.assertOutletAccess(tx, user, kot.outletId);
+
+      const nextKot = await tx.kot.update({
+        where: { id: kot.id },
+        data: { reprintCount: { increment: 1 } },
+      });
+
+      await this.auditService.record({
+        tenantId: user.tenantId,
+        userId: user.userId,
+        action: 'KOT_REPRINTED',
+        entityType: 'kot',
+        entityId: kot.id,
+        metadata: {
+          outletId: kot.outletId,
+          kotNumber: kot.kotNumber,
+          reprintCount: nextKot.reprintCount,
+        },
+        ip,
+        tx,
+      });
+
+      const hasBrowserPrinter = kot.station.printers.some(
+        (sp) => sp.printer.archivedAt === null && sp.printer.connection === PrinterConnection.BROWSER,
+      );
+
+      let html: string | undefined;
+      if (hasBrowserPrinter) {
+        const doc = buildKotDocument(
+          {
+            stationName: kot.station.name,
+            kotNumber: kot.kotNumber,
+            kind: kot.kind,
+            orderNumber: kot.order.orderNumber,
+            orderType: kot.order.orderType,
+            tableName: kot.order.table?.name ?? null,
+            aggregator: kot.order.aggregator ?? null,
+            aggregatorOrderRef: kot.order.aggregatorOrderRef ?? null,
+            staffName: kot.creator.name,
+            sentAt: kot.sentAt,
+            items: kot.items.map((item) => ({
+              itemName: item.itemName,
+              variantName: item.variantName,
+              addons: Array.isArray(item.addons)
+                ? (item.addons as Array<{ name: string }>)
+                : [],
+              qty: item.qty,
+              notes: item.notes,
+            })),
+          },
+          { isReprint: true, reprintCount: nextKot.reprintCount },
+        );
+        html = toHtml(doc, { paperWidth: 80 });
+      }
+
+      return {
+        kotId: nextKot.id,
+        reprintCount: nextKot.reprintCount,
+        html,
+      };
+    });
+
+    await this.queueKotPrint([updated.kotId], user.tenantId, {
+      isReprint: true,
+      reprintCount: updated.reprintCount,
+    });
+
+    const latest = await this.prisma.withTenant(user.tenantId, async (tx) => {
+      return tx.kot.findUnique({
+        where: { id: updated.kotId },
+        select: { printStatus: true },
+      });
+    });
+
+    return {
+      kotId: updated.kotId,
+      reprintCount: updated.reprintCount,
+      printStatus: latest?.printStatus ?? KotPrintStatus.NOT_PRINTED,
+      ...(updated.html ? { html: updated.html } : {}),
+    };
+  }
+
+  private async syncKotPrintStatusFromJob(
+    tenantId: string,
+    jobId: string,
+    jobStatus: PrintJobStatus,
+  ): Promise<string | null> {
+    const kotId = await this.redis.get(`printjob:kot:${jobId}`);
+    if (!kotId) {
+      return null;
+    }
+
+    await this.prisma.withTenant(tenantId, async (tx) => {
+      if (jobStatus === PrintJobStatus.FAILED) {
+        await tx.kot.updateMany({
+          where: { id: kotId, tenantId },
+          data: { printStatus: KotPrintStatus.FAILED },
+        });
+      } else if (jobStatus === PrintJobStatus.PRINTED) {
+        await tx.kot.updateMany({
+          where: {
+            id: kotId,
+            tenantId,
+            printStatus: { not: KotPrintStatus.FAILED },
+          },
+          data: { printStatus: KotPrintStatus.PRINTED },
+        });
+      }
+    });
+
+    return kotId;
   }
 
   private hashToken(token: string): string {

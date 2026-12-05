@@ -384,6 +384,10 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
         'invoice_sequence',
         'item_addon_group',
         'item_outlet_availability',
+        'kitchen_station',
+        'kot',
+        'kot_item',
+        'kot_sequence',
         'menu_category',
         'menu_item',
         'order_item',
@@ -397,6 +401,8 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
         'refresh_token',
         'role',
         'sales_channel',
+        'station_printer',
+        'station_route',
         'tax_rule',
         'tenant',
         'user_outlet',
@@ -918,6 +924,230 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
           },
         }),
       ).rejects.toThrow();
+    });
+
+    describe('Stage 4 Kitchen Tables Tenant Isolation', () => {
+      interface KitchenFixture {
+        stationId: string;
+        printerId: string;
+        stationRouteId: string;
+        stationPrinterId: string;
+        kotId: string;
+        kotItemId: string;
+        kotSequenceId: string;
+      }
+
+      let kitchenA: KitchenFixture;
+      let kitchenB: KitchenFixture;
+
+      async function seedKitchenFixture(
+        t: TenantFixture,
+        orders: OrdersFixture,
+        suffix: string,
+      ): Promise<KitchenFixture> {
+        const stationId = randomUUID();
+        const printerId = randomUUID();
+        const stationRouteId = randomUUID();
+        const stationPrinterId = randomUUID();
+        const kotId = randomUUID();
+        const kotItemId = randomUUID();
+        const kotSequenceId = randomUUID();
+        const businessDate = '2026-12-04';
+
+        await ownerPrisma.kitchenStation.create({
+          data: {
+            id: stationId,
+            tenantId: t.tenantId,
+            outletId: t.outletId,
+            name: `Kitchen ${suffix}`,
+            isDefault: true,
+            sortOrder: 0,
+          },
+        });
+
+        await ownerPrisma.printer.create({
+          data: {
+            id: printerId,
+            tenantId: t.tenantId,
+            outletId: t.outletId,
+            name: `KOT Printer ${suffix}`,
+            role: 'KOT',
+            connection: 'LAN',
+            host: '127.0.0.1',
+            port: 9100,
+          },
+        });
+
+        await ownerPrisma.stationRoute.create({
+          data: {
+            id: stationRouteId,
+            tenantId: t.tenantId,
+            outletId: t.outletId,
+            stationId,
+            categoryId: orders.categoryId,
+          },
+        });
+
+        await ownerPrisma.stationPrinter.create({
+          data: {
+            id: stationPrinterId,
+            tenantId: t.tenantId,
+            stationId,
+            printerId,
+          },
+        });
+
+        await ownerPrisma.kot.create({
+          data: {
+            id: kotId,
+            tenantId: t.tenantId,
+            outletId: t.outletId,
+            orderId: orders.orderId,
+            stationId,
+            kotNumber: 1,
+            businessDate,
+            kind: 'NEW',
+            status: 'NEW',
+            createdBy: t.userId,
+          },
+        });
+
+        await ownerPrisma.kotItem.create({
+          data: {
+            id: kotItemId,
+            tenantId: t.tenantId,
+            kotId,
+            orderItemId: orders.orderItemId,
+            itemName: `Dish ${suffix}`,
+            variantName: 'Regular',
+            addons: [],
+            qty: 1,
+            status: 'NEW',
+          },
+        });
+
+        await ownerPrisma.kotSequence.create({
+          data: {
+            id: kotSequenceId,
+            tenantId: t.tenantId,
+            outletId: t.outletId,
+            businessDate,
+            nextNo: 2,
+          },
+        });
+
+        return {
+          stationId,
+          printerId,
+          stationRouteId,
+          stationPrinterId,
+          kotId,
+          kotItemId,
+          kotSequenceId,
+        };
+      }
+
+      beforeAll(async () => {
+        kitchenA = await seedKitchenFixture(tenantA, ordersA, 'KA');
+        kitchenB = await seedKitchenFixture(tenantB, ordersB, 'KB');
+      });
+
+      it('isolates all 6 kitchen tables by tenant and denies reads without tenant context', async () => {
+        const noTenantCounts = await Promise.all([
+          appPrisma.kitchenStation.count(),
+          appPrisma.stationRoute.count(),
+          appPrisma.stationPrinter.count(),
+          appPrisma.kot.count(),
+          appPrisma.kotItem.count(),
+          appPrisma.kotSequence.count(),
+        ]);
+        expect(noTenantCounts).toEqual([0, 0, 0, 0, 0, 0]);
+
+        await appPrisma.withTenant(tenantA.tenantId, async (tx) => {
+          expect((await tx.kitchenStation.findMany()).map((r) => r.id)).toEqual([
+            kitchenA.stationId,
+          ]);
+          expect((await tx.stationRoute.findMany()).map((r) => r.id)).toEqual([
+            kitchenA.stationRouteId,
+          ]);
+          expect((await tx.stationPrinter.findMany()).map((r) => r.id)).toEqual([
+            kitchenA.stationPrinterId,
+          ]);
+          expect((await tx.kot.findMany()).map((r) => r.id)).toEqual([kitchenA.kotId]);
+          expect((await tx.kotItem.findMany()).map((r) => r.id)).toEqual([
+            kitchenA.kotItemId,
+          ]);
+          expect((await tx.kotSequence.findMany()).map((r) => r.id)).toEqual([
+            kitchenA.kotSequenceId,
+          ]);
+        });
+      });
+
+      it('blocks cross-tenant inserts and updates on kitchen tables via RLS', async () => {
+        await expect(
+          appPrisma.withTenant(tenantA.tenantId, async (tx) => {
+            return tx.kitchenStation.create({
+              data: {
+                tenantId: tenantB.tenantId,
+                outletId: tenantB.outletId,
+                name: 'Hacked Station',
+                isDefault: false,
+                sortOrder: 9,
+              },
+            });
+          }),
+        ).rejects.toThrow();
+
+        await appPrisma.withTenant(tenantA.tenantId, async (tx) => {
+          const updated = await tx.kot.updateMany({
+            where: { id: kitchenB.kotId },
+            data: { status: 'READY' },
+          });
+          expect(updated.count).toBe(0);
+        });
+      });
+
+      it('rejects cross-tenant composite foreign key references on kitchen tables even for owner role', async () => {
+        // Tenant A station_route referencing Tenant B category_id
+        await expect(
+          ownerPrisma.stationRoute.create({
+            data: {
+              tenantId: tenantA.tenantId,
+              outletId: tenantA.outletId,
+              stationId: kitchenA.stationId,
+              categoryId: ordersB.categoryId,
+            },
+          }),
+        ).rejects.toThrow();
+
+        // Tenant A station_printer referencing Tenant B printer_id
+        await expect(
+          ownerPrisma.stationPrinter.create({
+            data: {
+              tenantId: tenantA.tenantId,
+              stationId: kitchenA.stationId,
+              printerId: kitchenB.printerId,
+            },
+          }),
+        ).rejects.toThrow();
+
+        // Tenant A kot referencing Tenant B station_id
+        await expect(
+          ownerPrisma.kot.create({
+            data: {
+              tenantId: tenantA.tenantId,
+              outletId: tenantA.outletId,
+              orderId: ordersA.orderId,
+              stationId: kitchenB.stationId,
+              kotNumber: 99,
+              businessDate: '2026-12-04',
+              kind: 'NEW',
+              status: 'NEW',
+              createdBy: tenantA.userId,
+            },
+          }),
+        ).rejects.toThrow();
+      });
     });
   });
 });

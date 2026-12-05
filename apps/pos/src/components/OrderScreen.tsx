@@ -14,13 +14,17 @@ import { ApiError, type ConnectionState } from '../data-access/http.ts';
 import {
   addOrderItems,
   createOrder,
+  fetchKots,
   fetchOrder,
   fetchTablesStatus,
   holdOrder,
+  reprintKot,
   requestApproval,
+  sendOrderKot,
   updateOrderItem,
   voidOrderItem,
 } from '../data-access/pos-api.ts';
+import { connectRealtimeSocket } from '../data-access/realtime-client.ts';
 import { ManagerApprovalModal } from './ManagerApprovalModal.tsx';
 import { VariantAddonModal } from './VariantAddonModal.tsx';
 
@@ -119,9 +123,23 @@ export function OrderScreen({
   const [approvalTarget, setApprovalTarget] = useState<{
     itemId: string;
     version: number;
+    mode: 'void' | 'reduce';
+    nextQty?: number;
+    isSent: boolean;
   } | null>(null);
   const [approvalLoading, setApprovalLoading] = useState(false);
   const [approvalError, setApprovalError] = useState<string | null>(null);
+  const [editingNoteItemId, setEditingNoteItemId] = useState<string | null>(null);
+  const [editingNoteValue, setEditingNoteValue] = useState('');
+  const [voidAndReaddItemId, setVoidAndReaddItemId] = useState<string | null>(null);
+  const [kotNotice, setKotNotice] = useState<string | null>(null);
+
+  const kotMode =
+    typeof outlet.settings?.kotMode === 'string'
+      ? outlet.settings.kotMode
+      : isCloudKitchen
+        ? 'AUTO_ON_SAVE'
+        : 'MANUAL';
 
   // Sync cloud kitchen default channel to ONLINE
   useEffect(() => {
@@ -158,6 +176,50 @@ export function OrderScreen({
     if (optimisticItems.length > 0) return optimisticItems;
     return (order?.items ?? []).filter((i) => i.status === 'ACTIVE');
   }, [order, optimisticItems]);
+
+  const unsentCount = useMemo(
+    () =>
+      activeCartItems.reduce(
+        (sum, ci) => sum + Math.max(0, ci.qty - (ci.sentQty ?? 0)),
+        0,
+      ),
+    [activeCartItems],
+  );
+
+  const hasSentItems = useMemo(
+    () => activeCartItems.some((ci) => (ci.sentQty ?? 0) > 0),
+    [activeCartItems],
+  );
+
+  // Live WebSocket updates for the active order
+  useEffect(() => {
+    const activeOrderId = order?.id;
+    if (!activeOrderId) return;
+    const refreshActiveOrder = () => {
+      void fetchOrder(activeOrderId)
+        .then((fresh) => setOrderState(fresh))
+        .catch(() => {});
+    };
+    return connectRealtimeSocket({
+      outletId: outlet.id,
+      onResyncNeeded: refreshActiveOrder,
+      onKotCreated: (ev) => {
+        if (ev.orderId === activeOrderId) refreshActiveOrder();
+      },
+      onKotUpdated: (ev) => {
+        if (ev.orderId === activeOrderId) refreshActiveOrder();
+      },
+      onKotRecalled: (ev) => {
+        if (ev.orderId === activeOrderId) refreshActiveOrder();
+      },
+      onOrderUpdated: (ev) => {
+        if (ev.orderId === activeOrderId) refreshActiveOrder();
+      },
+      onOrderReady: (ev) => {
+        if (ev.orderId === activeOrderId) refreshActiveOrder();
+      },
+    });
+  }, [outlet.id, order?.id]);
 
   const handleOrderConflict = async (orderId: string, err: ApiError) => {
     onConflictToast('This order was changed on another device.');
@@ -310,11 +372,29 @@ export function OrderScreen({
     }
   };
 
-  const handleQtyChange = async (cartItem: OrderItemSummary, delta: number) => {
+  const handleQtyChange = async (
+    cartItem: OrderItemSummary,
+    delta: number,
+    approvalId?: string,
+    reason?: string,
+  ) => {
     if (!order || inFlight || connection === 'offline') return;
     const nextQty = cartItem.qty + delta;
     if (nextQty < 1) {
-      await handleVoidItem(cartItem);
+      await handleVoidItem(cartItem, approvalId, reason);
+      return;
+    }
+
+    const sentQty = cartItem.sentQty ?? 0;
+    if (sentQty > 0 && nextQty < sentQty && !approvalId) {
+      setApprovalTarget({
+        itemId: cartItem.id,
+        version: order.version,
+        mode: 'reduce',
+        nextQty,
+        isSent: true,
+      });
+      setApprovalError(null);
       return;
     }
 
@@ -330,12 +410,22 @@ export function OrderScreen({
         const updated = await updateOrderItem(order.id, cartItem.id, {
           version: order.version,
           qty: nextQty,
+          ...(approvalId ? { approvalId, reason } : {}),
         });
         setOrder(updated);
         setOptimisticItems([]);
       } catch (err) {
         setOptimisticItems([]);
-        if (err instanceof ApiError && err.status === 409) {
+        if (err instanceof ApiError && err.status === 403 && !approvalId) {
+          setApprovalTarget({
+            itemId: cartItem.id,
+            version: order.version,
+            mode: 'reduce',
+            nextQty,
+            isSent: sentQty > 0,
+          });
+          setApprovalError(null);
+        } else if (err instanceof ApiError && err.status === 409) {
           await handleOrderConflict(order.id, err);
         } else {
           setActionError(err instanceof Error ? err.message : 'Failed to update quantity');
@@ -349,8 +439,24 @@ export function OrderScreen({
     await runQty();
   };
 
-  const handleVoidItem = async (cartItem: OrderItemSummary, approvalId?: string, reason = 'Removed from cart') => {
+  const handleVoidItem = async (
+    cartItem: OrderItemSummary,
+    approvalId?: string,
+    reason = 'Removed from cart',
+  ) => {
     if (!order || inFlight || connection === 'offline') return;
+    const sentQty = cartItem.sentQty ?? 0;
+    if (sentQty > 0 && !approvalId) {
+      setApprovalTarget({
+        itemId: cartItem.id,
+        version: order.version,
+        mode: 'void',
+        isSent: true,
+      });
+      setApprovalError(null);
+      return;
+    }
+
     setInFlight(true);
     setActionError(null);
     setConflictNotice(null);
@@ -363,15 +469,65 @@ export function OrderScreen({
       });
       setOrder(updated);
       setOptimisticItems([]);
+      setVoidAndReaddItemId(null);
     } catch (err) {
       if (err instanceof ApiError && err.status === 403 && !approvalId) {
-        setApprovalTarget({ itemId: cartItem.id, version: order.version });
+        setApprovalTarget({
+          itemId: cartItem.id,
+          version: order.version,
+          mode: 'void',
+          isSent: sentQty > 0,
+        });
         setApprovalError(null);
       } else if (err instanceof ApiError && err.status === 409) {
         await handleOrderConflict(order.id, err);
       } else {
         setActionError(err instanceof Error ? err.message : 'Failed to remove item');
       }
+    } finally {
+      setInFlight(false);
+    }
+  };
+
+  const handleSaveNotes = async (cartItem: OrderItemSummary) => {
+    if (!order || inFlight || connection === 'offline') return;
+    setInFlight(true);
+    setActionError(null);
+    try {
+      const updated = await updateOrderItem(order.id, cartItem.id, {
+        version: order.version,
+        notes: editingNoteValue.trim() || null,
+      });
+      setOrder(updated);
+      setEditingNoteItemId(null);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        await handleOrderConflict(order.id, err);
+      } else {
+        setActionError(err instanceof Error ? err.message : 'Failed to update notes');
+      }
+    } finally {
+      setInFlight(false);
+    }
+  };
+
+  const handleReprintKot = async () => {
+    if (!order || inFlight || connection === 'offline') return;
+    setInFlight(true);
+    setActionError(null);
+    setKotNotice(null);
+    try {
+      const kots = await fetchKots({ outletId: outlet.id });
+      const orderKots = kots.filter((k) => k.orderId === order.id);
+      if (orderKots.length === 0) {
+        setKotNotice('No KOTs found to reprint for this order.');
+        return;
+      }
+      const latest = orderKots[orderKots.length - 1];
+      await reprintKot(latest.id);
+      setKotNotice(`KOT #${latest.kotNumber} sent for reprint.`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Failed to reprint KOT');
     } finally {
       setInFlight(false);
     }
@@ -677,6 +833,26 @@ export function OrderScreen({
               const unitWithAddons =
                 ci.unitPricePaise +
                 (ci.addons ?? []).reduce((s, a) => s + a.pricePaise, 0);
+              const sentQty = ci.sentQty ?? 0;
+              const isSent = sentQty > 0;
+              const kStatus = ci.kitchenStatus ?? (isSent ? 'SENT' : 'UNSENT');
+              const lineStatusLabel =
+                kStatus === 'READY' || kStatus === 'SERVED'
+                  ? 'Ready'
+                  : kStatus === 'PREPARING'
+                    ? 'Preparing'
+                    : kStatus === 'SENT' || isSent
+                      ? 'Sent'
+                      : 'Unsent';
+              const lineStatusClass =
+                lineStatusLabel === 'Ready'
+                  ? 'bg-emerald-500/20 text-emerald-300'
+                  : lineStatusLabel === 'Preparing'
+                    ? 'bg-amber-500/20 text-amber-300'
+                    : lineStatusLabel === 'Sent'
+                      ? 'bg-sky-500/20 text-sky-300'
+                      : 'bg-slate-800 text-slate-300';
+
               return (
                 <div
                   key={ci.id}
@@ -685,10 +861,18 @@ export function OrderScreen({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-semibold text-sm text-white">
-                        {ci.itemName}{' '}
-                        <span className="text-slate-400 font-normal">({ci.variantName})</span>
-                      </p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-semibold text-sm text-white">
+                          {ci.itemName}{' '}
+                          <span className="text-slate-400 font-normal">({ci.variantName})</span>
+                        </p>
+                        <span
+                          data-testid={`cart-line-status-${ci.itemName}`}
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${lineStatusClass}`}
+                        >
+                          {lineStatusLabel}
+                        </span>
+                      </div>
                       {ci.addons.length > 0 && (
                         <p className="text-xs text-slate-400">
                           + {ci.addons.map((a) => a.name).join(', ')}
@@ -703,7 +887,50 @@ export function OrderScreen({
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between">
+                  {editingNoteItemId === ci.id && !isSent && (
+                    <div className="flex gap-2 items-center">
+                      <input
+                        type="text"
+                        value={editingNoteValue}
+                        onChange={(e) => setEditingNoteValue(e.target.value)}
+                        placeholder="Kitchen note..."
+                        className="flex-1 h-9 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                      />
+                      <button
+                        type="button"
+                        disabled={inFlight}
+                        onClick={() => void handleSaveNotes(ci)}
+                        className="h-9 px-3 rounded-lg bg-orange-500 text-slate-950 text-xs font-bold cursor-pointer"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingNoteItemId(null)}
+                        className="h-9 px-2.5 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+
+                  {voidAndReaddItemId === ci.id && isSent && (
+                    <div
+                      data-testid={`void-readd-notice-${ci.itemName}`}
+                      className="rounded-lg bg-amber-950/60 border border-amber-700/70 px-2.5 py-2 flex items-center justify-between gap-2 text-xs text-amber-200"
+                    >
+                      <span>Already sent to kitchen. Void and re-add to edit notes or add-ons.</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleVoidItem(ci)}
+                        className="px-2.5 py-1 rounded-md bg-amber-500 text-slate-950 font-bold shrink-0 cursor-pointer"
+                      >
+                        Void and re-add
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -731,14 +958,32 @@ export function OrderScreen({
                       </button>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={inFlight || !order || connection === 'offline'}
-                      onClick={() => void handleVoidItem(ci)}
-                      className="h-10 px-3 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 text-xs font-semibold text-rose-300 disabled:opacity-40 cursor-pointer"
-                    >
-                      Remove
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label={`Edit notes ${ci.itemName}`}
+                        disabled={inFlight || !order || connection === 'offline'}
+                        onClick={() => {
+                          if (isSent) {
+                            setVoidAndReaddItemId((prev) => (prev === ci.id ? null : ci.id));
+                          } else {
+                            setEditingNoteItemId(ci.id);
+                            setEditingNoteValue(ci.notes ?? '');
+                          }
+                        }}
+                        className="h-10 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 disabled:opacity-40 cursor-pointer"
+                      >
+                        Notes
+                      </button>
+                      <button
+                        type="button"
+                        disabled={inFlight || !order || connection === 'offline'}
+                        onClick={() => void handleVoidItem(ci)}
+                        className="h-10 px-3 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 text-xs font-semibold text-rose-300 disabled:opacity-40 cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
@@ -776,15 +1021,89 @@ export function OrderScreen({
               {formatRupees(totals?.grandTotalPaise ?? 0)}
             </span>
           </div>
-          {order && activeCartItems.length > 0 && onGoToBill && (
-            <button
-              type="button"
-              disabled={inFlight}
-              onClick={onGoToBill}
-              className="w-full h-12 mt-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-base cursor-pointer"
+          {order?.readyAt && (
+            <div
+              data-testid="order-ready-banner"
+              className="rounded-xl bg-emerald-500/20 border border-emerald-500/50 px-3 py-2 text-center text-sm font-bold text-emerald-300"
             >
-              Bill / Pay
-            </button>
+              Order Ready for Pickup / Serve
+            </div>
+          )}
+          {kotNotice && (
+            <div className="rounded-xl bg-sky-950/60 border border-sky-700/60 px-3 py-2 text-xs text-sky-200">
+              {kotNotice}
+            </div>
+          )}
+          {order && activeCartItems.length > 0 && (
+            <div className="flex flex-wrap gap-2 mt-2">
+              {kotMode !== 'AUTO_ON_SAVE' && (
+                <button
+                  type="button"
+                  data-testid="send-kot-btn"
+                  disabled={inFlight || connection === 'offline' || unsentCount === 0}
+                  onClick={() => {
+                    void (async () => {
+                      setInFlight(true);
+                      setActionError(null);
+                      setKotNotice(null);
+                      try {
+                        const res = await sendOrderKot(order.id, {
+                          version: order.version,
+                          clientId: crypto.randomUUID(),
+                        });
+                        const refreshed = await fetchOrder(order.id);
+                        setOrder(refreshed);
+                        if (res.kots.length > 0) {
+                          setKotNotice(
+                            `Sent ${res.kots.map((k) => `KOT #${k.kotNumber}`).join(', ')} to kitchen.`,
+                          );
+                        }
+                      } catch (err) {
+                        if (err instanceof ApiError && err.status === 409) {
+                          await handleOrderConflict(order.id, err);
+                        } else {
+                          setActionError(
+                            err instanceof Error ? err.message : 'Failed to send KOT',
+                          );
+                        }
+                      } finally {
+                        setInFlight(false);
+                      }
+                    })();
+                  }}
+                  className="flex-1 min-w-[140px] h-12 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-bold text-sm cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <span>Send to kitchen</span>
+                  <span
+                    data-testid="unsent-kot-badge"
+                    className="px-2 py-0.5 rounded-full bg-slate-950 text-sky-300 text-xs font-extrabold"
+                  >
+                    {unsentCount}
+                  </span>
+                </button>
+              )}
+              {hasSentItems && (
+                <button
+                  type="button"
+                  data-testid="reprint-kot-btn"
+                  disabled={inFlight || connection === 'offline'}
+                  onClick={() => void handleReprintKot()}
+                  className="h-12 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 font-semibold text-sm cursor-pointer"
+                >
+                  Reprint KOT
+                </button>
+              )}
+              {onGoToBill && (
+                <button
+                  type="button"
+                  disabled={inFlight}
+                  onClick={onGoToBill}
+                  className="flex-1 min-w-[100px] h-12 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm cursor-pointer"
+                >
+                  Bill / Pay
+                </button>
+              )}
+            </div>
           )}
         </div>
       </aside>
@@ -804,7 +1123,16 @@ export function OrderScreen({
 
       {approvalTarget && order && (
         <ManagerApprovalModal
-          title="Manager Approval Required to Void Item"
+          title={
+            approvalTarget.mode === 'reduce'
+              ? 'Manager Approval Required to Reduce Sent Item'
+              : 'Manager Approval Required to Void Item'
+          }
+          description={
+            approvalTarget.isSent
+              ? 'A cancellation slip will print for the kitchen.'
+              : undefined
+          }
           loading={approvalLoading}
           error={approvalError}
           onCancel={() => setApprovalTarget(null)}
@@ -820,9 +1148,15 @@ export function OrderScreen({
                 pin,
               });
               const targetItem = activeCartItems.find((i) => i.id === approvalTarget.itemId);
+              const mode = approvalTarget.mode;
+              const nextQty = approvalTarget.nextQty;
               setApprovalTarget(null);
               if (targetItem) {
-                await handleVoidItem(targetItem, approvalId, reason);
+                if (mode === 'reduce' && typeof nextQty === 'number') {
+                  await handleQtyChange(targetItem, nextQty - targetItem.qty, approvalId, reason);
+                } else {
+                  await handleVoidItem(targetItem, approvalId, reason);
+                }
               }
             } catch (err) {
               setApprovalError(err instanceof Error ? err.message : 'Approval failed');

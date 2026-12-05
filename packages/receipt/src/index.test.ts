@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildKotDocument,
   buildReceiptDocument,
   getLineWidth,
   renderEscPosText,
   toEscPos,
   toHtml,
   type ReceiptInvoiceInput,
+  type ReceiptKotInput,
 } from './index.js';
 
 const sampleTaxInvoice: ReceiptInvoiceInput = {
@@ -194,5 +196,49 @@ describe('packages/receipt', () => {
     expect(escText).toContain('dal mkhnee');
     // Only printable ASCII in ESC/POS text
     expect(/[^\x20-\x7E\n]/.test(escText)).toBe(false);
+  });
+
+  it('renders normal KOT, CANCEL KOT, and reprint snapshots at 58mm and 80mm with no prices and optional beep', () => {
+    const sampleKot: ReceiptKotInput = {
+      stationName: 'Tandoor',
+      kotNumber: 12,
+      kind: 'NEW',
+      orderNumber: 7,
+      orderType: 'DINE_IN',
+      tableName: 'T4',
+      staffName: 'Ravi',
+      sentAt: '2026-12-02T10:45:00.000Z',
+      items: [
+        {
+          itemName: 'Paneer Tikka',
+          variantName: 'Full',
+          addons: [{ name: 'Mint Chutney' }],
+          qty: 2,
+          notes: 'Extra charred',
+        },
+      ],
+    };
+
+    const normalDoc = buildKotDocument(sampleKot);
+    expect(renderEscPosText(normalDoc, { paperWidth: 58 })).toMatchSnapshot();
+    expect(renderEscPosText(normalDoc, { paperWidth: 80 })).toMatchSnapshot();
+    expect(toHtml(normalDoc, { paperWidth: 80 })).not.toContain('Rs.');
+
+    const bufWithBeep = toEscPos(normalDoc, { paperWidth: 80, beep: true });
+    expect(bufWithBeep.includes(Buffer.from([0x1b, 0x42, 0x03, 0x02]))).toBe(true);
+
+    const cancelDoc = buildKotDocument({ ...sampleKot, kind: 'CANCEL' });
+    const cancel58 = renderEscPosText(cancelDoc, { paperWidth: 58 });
+    const cancel80 = renderEscPosText(cancelDoc, { paperWidth: 80 });
+    expect(cancel58).toMatchSnapshot();
+    expect(cancel80).toMatchSnapshot();
+    expect(cancel80.match(/\*\*\* CANCELLED \*\*\*/g)?.length).toBe(2);
+
+    const reprintDoc = buildKotDocument(sampleKot, { isReprint: true, reprintCount: 2 });
+    const reprint58 = renderEscPosText(reprintDoc, { paperWidth: 58 });
+    const reprint80 = renderEscPosText(reprintDoc, { paperWidth: 80 });
+    expect(reprint58).toMatchSnapshot();
+    expect(reprint80).toMatchSnapshot();
+    expect(reprint80).toContain('REPRINT #2');
   });
 });

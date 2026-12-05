@@ -18,6 +18,13 @@ import {
 export const OUTLET_GST_SCHEMES = ['REGULAR', 'COMPOSITION', 'UNREGISTERED'] as const;
 export type OutletGstScheme = (typeof OUTLET_GST_SCHEMES)[number];
 
+export const OUTLET_KOT_MODES = ['MANUAL', 'AUTO_ON_SAVE'] as const;
+export type OutletKotMode = (typeof OUTLET_KOT_MODES)[number];
+
+export function defaultKotModeForBusinessType(businessType: BusinessType): OutletKotMode {
+  return businessType === 'CLOUD_KITCHEN' ? 'AUTO_ON_SAVE' : 'MANUAL';
+}
+
 export class OutletServiceChargeSettingsDto {
   @IsOptional()
   @IsBoolean()
@@ -85,6 +92,26 @@ export class OutletSettingsDto {
   @IsString()
   @MaxLength(300)
   receiptFooter?: string;
+
+  @IsOptional()
+  @IsIn(OUTLET_KOT_MODES)
+  kotMode?: OutletKotMode;
+
+  @IsOptional()
+  @IsBoolean()
+  autoSendOnlineOrders?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(240)
+  kdsWarnMinutes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(240)
+  kdsLateMinutes?: number;
 }
 
 export const DEFAULT_OUTLET_SETTINGS: Required<
@@ -95,6 +122,10 @@ export const DEFAULT_OUTLET_SETTINGS: Required<
     | 'maxDiscountBpWithoutApproval'
     | 'businessDayStartHour'
     | 'pricesIncludeGst'
+    | 'kotMode'
+    | 'autoSendOnlineOrders'
+    | 'kdsWarnMinutes'
+    | 'kdsLateMinutes'
   >
 > & {
   serviceCharge: { enabled: boolean; rateBp: number; taxRateBp: number };
@@ -105,6 +136,10 @@ export const DEFAULT_OUTLET_SETTINGS: Required<
   serviceCharge: { enabled: false, rateBp: 0, taxRateBp: 0 },
   maxDiscountBpWithoutApproval: 1000,
   businessDayStartHour: 4,
+  kotMode: 'MANUAL',
+  autoSendOnlineOrders: true,
+  kdsWarnMinutes: 10,
+  kdsLateMinutes: 20,
 };
 
 export class CreateOutletDto {

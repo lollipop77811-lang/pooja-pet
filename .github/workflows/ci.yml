@@ -57,3 +57,5 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter api test:golden
       - run: pnpm test
+      - name: Stage 4 E2E verification
+        run: pnpm --filter api exec vitest run --config ./vitest.config.e2e.ts test/stage4-done-when.e2e-spec.ts

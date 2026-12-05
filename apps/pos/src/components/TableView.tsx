@@ -7,6 +7,7 @@ import {
   fetchTablesStatus,
   updateOrder,
 } from '../data-access/pos-api.ts';
+import { connectRealtimeSocket } from '../data-access/realtime-client.ts';
 
 interface TableViewProps {
   outletId: string;
@@ -49,8 +50,20 @@ export function TableView({
     const timer = window.setInterval(() => {
       void loadTables();
     }, 15_000);
-    return () => window.clearInterval(timer);
-  }, [loadTables]);
+    const disconnect = connectRealtimeSocket({
+      outletId,
+      onResyncNeeded: () => void loadTables(),
+      onKotCreated: () => void loadTables(),
+      onKotUpdated: () => void loadTables(),
+      onKotRecalled: () => void loadTables(),
+      onOrderUpdated: () => void loadTables(),
+      onOrderReady: () => void loadTables(),
+    });
+    return () => {
+      window.clearInterval(timer);
+      disconnect();
+    };
+  }, [outletId, loadTables]);
 
   const areas = useMemo(() => {
     const names = Array.from(new Set(tables.map((t) => t.areaName)));
@@ -224,6 +237,30 @@ export function TableView({
                       <span>{t.guests ?? 1} guests</span>
                       <span>{t.minutesOpen ?? 0} min open</span>
                     </div>
+                    {(t.readyAt || t.kitchenStatus) && (
+                      <div className="pt-1">
+                        <span
+                          data-testid={`table-kitchen-status-${t.name}`}
+                          className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                            t.readyAt || t.kitchenStatus === 'READY' || t.kitchenStatus === 'SERVED'
+                              ? 'bg-emerald-500 text-slate-950'
+                              : t.kitchenStatus === 'PREPARING'
+                                ? 'bg-amber-500/20 text-amber-300'
+                                : t.kitchenStatus === 'SENT'
+                                  ? 'bg-sky-500/20 text-sky-300'
+                                  : 'bg-slate-800 text-slate-300'
+                          }`}
+                        >
+                          {t.readyAt || t.kitchenStatus === 'READY' || t.kitchenStatus === 'SERVED'
+                            ? '✓ Ready'
+                            : t.kitchenStatus === 'PREPARING'
+                              ? '🔥 Preparing'
+                              : t.kitchenStatus === 'SENT'
+                                ? '🍳 Sent'
+                                : '⏳ Unsent'}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
               </button>

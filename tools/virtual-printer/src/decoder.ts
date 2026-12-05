@@ -176,6 +176,10 @@ function escapeHtml(value: string): string {
 export function decodeEscPosToHtml(buf: Buffer, paperWidth: 58 | 80): string {
   const cols = paperWidth === 58 ? 32 : 48;
   const elements = decodeEscPosElements(buf);
+  const isKot = elements.some((e) => e.kind === 'line' && e.text.includes('KOT #'));
+  const isCancelled = elements.some(
+    (e) => e.kind === 'line' && e.text.includes('*** CANCELLED ***'),
+  );
 
   const bodyParts: string[] = [];
   for (const el of elements) {
@@ -222,6 +226,14 @@ export function decodeEscPosToHtml(buf: Buffer, paperWidth: 58 | 80): string {
       line-height: 1.35;
       white-space: pre;
     }
+    .paper.kot {
+      font-size: 16px;
+    }
+    .paper.cancelled {
+      background: #fef2f2;
+      border: 2px solid #dc2626;
+      color: #7f1d1d;
+    }
     .line { min-height: 1.35em; }
     .align-left { text-align: left; }
     .align-center { text-align: center; }
@@ -248,7 +260,7 @@ export function decodeEscPosToHtml(buf: Buffer, paperWidth: 58 | 80): string {
   </style>
 </head>
 <body>
-  <div class="paper">
+  <div class="${['paper', isKot ? 'kot' : '', isCancelled ? 'cancelled' : ''].filter(Boolean).join(' ')}">
     ${bodyParts.join('\n    ')}
   </div>
 </body>

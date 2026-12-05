@@ -5,7 +5,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { BusinessType, DiningArea, DiningTable, OrderStatus, Prisma } from '@prisma/client';
+import type {
+  BusinessType,
+  DiningArea,
+  DiningTable,
+  OrderItemKitchenStatus,
+  OrderStatus,
+  Prisma,
+} from '@prisma/client';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -33,6 +40,8 @@ export interface TableStatusItem {
   guests: number | null;
   runningTotalPaise: number | null;
   minutesOpen: number | null;
+  readyAt: string | null;
+  kitchenStatus: OrderItemKitchenStatus | null;
 }
 
 const OPEN_ORDER_STATUSES: OrderStatus[] = ['OPEN', 'HELD', 'BILLED'];
@@ -370,7 +379,12 @@ export class TablesService {
             status: true,
             guests: true,
             totals: true,
+            readyAt: true,
             createdAt: true,
+            items: {
+              where: { status: 'ACTIVE' },
+              select: { kitchenStatus: true },
+            },
           },
         }),
       ]);
@@ -382,9 +396,25 @@ export class TablesService {
         }
       }
 
+      const statusRank: Record<OrderItemKitchenStatus, number> = {
+        PENDING: 0,
+        SENT: 1,
+        PREPARING: 2,
+        READY: 3,
+        SERVED: 4,
+        CANCELLED: 5,
+      };
       const nowMs = Date.now();
       return tables.map((table) => {
         const openOrder = orderByTableId.get(table.id) ?? null;
+        let lowestKitchenStatus: OrderItemKitchenStatus | null = null;
+        if (openOrder && openOrder.items.length > 0) {
+          lowestKitchenStatus = openOrder.items.reduce<OrderItemKitchenStatus>(
+            (min, item) =>
+              statusRank[item.kitchenStatus] < statusRank[min] ? item.kitchenStatus : min,
+            openOrder.items[0].kitchenStatus,
+          );
+        }
         return {
           id: table.id,
           areaId: table.areaId,
@@ -400,6 +430,8 @@ export class TablesService {
           minutesOpen: openOrder
             ? Math.max(0, Math.floor((nowMs - openOrder.createdAt.getTime()) / 60_000))
             : null,
+          readyAt: openOrder?.readyAt ? openOrder.readyAt.toISOString() : null,
+          kitchenStatus: lowestKitchenStatus,
         };
       });
     });

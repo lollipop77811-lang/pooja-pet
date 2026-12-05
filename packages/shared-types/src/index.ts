@@ -154,6 +154,8 @@ export interface UpdateOrderItemRequest {
   version: number;
   qty?: number;
   notes?: string | null;
+  approvalId?: string;
+  reason?: string;
 }
 
 export interface VoidOrderItemRequest {
@@ -185,6 +187,8 @@ export interface CreateApprovalResponse {
   expiresAt: string;
 }
 
+export type OrderItemKitchenStatus = 'UNSENT' | 'SENT' | 'PREPARING' | 'READY' | 'SERVED';
+
 export interface TableStatusItem {
   id: string;
   areaId: string;
@@ -198,6 +202,8 @@ export interface TableStatusItem {
   guests: number | null;
   runningTotalPaise: number | null;
   minutesOpen: number | null;
+  readyAt?: string | null;
+  kitchenStatus?: OrderItemKitchenStatus | null;
 }
 
 export interface OrderItemSummary {
@@ -210,6 +216,8 @@ export interface OrderItemSummary {
   unitPricePaise: number;
   addons: Array<{ id: string; name: string; pricePaise: number }>;
   qty: number;
+  sentQty?: number;
+  kitchenStatus?: OrderItemKitchenStatus;
   taxRateBp: number;
   notes: string | null;
   status: 'ACTIVE' | 'VOIDED';
@@ -225,6 +233,7 @@ export interface PosOrderSummary {
   status: OrderStatus;
   version: number;
   guests: number | null;
+  readyAt?: string | null;
   customerName?: string | null;
   customerPhone?: string | null;
   serviceCharge?: {
@@ -319,3 +328,71 @@ export interface PrintInvoiceRequest {
 export type PrintInvoiceResponse =
   | { mode: 'BROWSER'; html: string }
   | { mode: 'LAN' | 'AGENT_USB'; jobId: string; status: string };
+
+export type KotStatus = 'NEW' | 'PREPARING' | 'READY' | 'SERVED';
+export type KotKind = 'NEW' | 'CANCEL';
+export type KotPrintStatus = 'NOT_PRINTED' | 'QUEUED' | 'PRINTED' | 'FAILED';
+
+export interface KitchenStationSummary {
+  id: string;
+  outletId: string;
+  name: string;
+  isDefault: boolean;
+  sortOrder: number;
+  archivedAt: string | null;
+}
+
+export interface KotItemSummary {
+  id: string;
+  kotId: string;
+  orderItemId: string;
+  itemName: string;
+  variantName: string;
+  addons: Array<{ name: string; pricePaise?: number }>;
+  qty: number;
+  notes: string | null;
+  status: KotStatus;
+}
+
+export interface KotFeedItem {
+  id: string;
+  outletId: string;
+  orderId: string;
+  stationId: string;
+  kotNumber: number;
+  kind: KotKind;
+  status: KotStatus;
+  version: number;
+  sentAt: string;
+  readyAt: string | null;
+  servedAt: string | null;
+  acknowledgedAt: string | null;
+  printStatus: KotPrintStatus;
+  reprintCount: number;
+  station: { id: string; name: string; isDefault: boolean };
+  items: KotItemSummary[];
+  order: {
+    id: string;
+    orderNumber: number;
+    orderType: OrderType;
+    aggregator: string | null;
+    aggregatorOrderRef: string | null;
+    readyAt: string | null;
+    table: { name: string } | null;
+  };
+  orderNumber: number;
+  orderType: OrderType;
+  tableName: string | null;
+  aggregator: string | null;
+  minutesSinceSent: number;
+}
+
+export interface SendKotRequest {
+  version: number;
+  clientId: string;
+}
+
+export interface SendKotResponse {
+  kots: KotFeedItem[];
+}
+

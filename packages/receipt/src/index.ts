@@ -1,4 +1,5 @@
 export { buildReceiptDocument } from './builder.js';
+export { buildKotDocument } from './kot-builder.js';
 export {
   type EscPosRenderOptions,
   getLineWidth,
@@ -18,6 +19,7 @@ export {
 } from './format.js';
 export { type HtmlRenderOptions, toHtml } from './html.js';
 export type {
+  BuildKotOptions,
   BuildReceiptOptions,
   ReceiptAddonInput,
   ReceiptBlock,
@@ -26,6 +28,8 @@ export type {
   ReceiptDocument,
   ReceiptInvoiceInput,
   ReceiptItemInput,
+  ReceiptKotInput,
+  ReceiptKotItemInput,
   ReceiptPaperWidthEscPos,
   ReceiptPaperWidthHtml,
   ReceiptPaymentInput,

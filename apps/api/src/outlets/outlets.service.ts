@@ -8,7 +8,11 @@ import { randomInt } from 'crypto';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { CreateOutletDto, UpdateOutletDto } from './dto/outlet.dto.js';
+import {
+  type CreateOutletDto,
+  defaultKotModeForBusinessType,
+  type UpdateOutletDto,
+} from './dto/outlet.dto.js';
 
 const OUTLET_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const OUTLET_CODE_LENGTH = 6;
@@ -235,9 +239,21 @@ export class OutletsService {
           code,
           businessType: dto.businessType,
           modules: defaultModules as unknown as Prisma.InputJsonValue,
-          settings: {},
+          settings: {
+            kotMode: defaultKotModeForBusinessType(dto.businessType),
+          } as unknown as Prisma.InputJsonValue,
           gstin: dto.gstin ? dto.gstin.trim() : null,
           address: dto.address ? dto.address.trim() : null,
+        },
+      });
+
+      await tx.kitchenStation.create({
+        data: {
+          tenantId: user.tenantId,
+          outletId: outlet.id,
+          name: 'Kitchen',
+          isDefault: true,
+          sortOrder: 0,
         },
       });
 

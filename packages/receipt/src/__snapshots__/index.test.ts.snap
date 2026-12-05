@@ -193,3 +193,100 @@ exports[`packages/receipt > renders 80mm ESC/POS text snapshot and HTML snapshot
 </body>
 </html>"
 `;
+
+exports[`packages/receipt > renders normal KOT, CANCEL KOT, and reprint snapshots at 58mm and 80mm with no prices and optional beep 1`] = `
+"    TANDOOR
+    KOT #12
+================================
+Order #7 Dine-in
+Table: T4
+Time: 02 Dec 2026, 04:15 pm IST
+Staff: Ravi
+--------------------------------
+2 x Paneer Tikka
+(Full)
+  + Mint Chutney
+  NOTE: Extra charred"
+`;
+
+exports[`packages/receipt > renders normal KOT, CANCEL KOT, and reprint snapshots at 58mm and 80mm with no prices and optional beep 2`] = `
+"        TANDOOR
+        KOT #12
+================================================
+Order #7 Dine-in
+Table: T4
+Time: 02 Dec 2026, 04:15 pm IST
+Staff: Ravi
+------------------------------------------------
+2 x Paneer Tikka (Full)
+  + Mint Chutney
+  NOTE: Extra charred"
+`;
+
+exports[`packages/receipt > renders normal KOT, CANCEL KOT, and reprint snapshots at 58mm and 80mm with no prices and optional beep 3`] = `
+" *** CANCELLED
+      ***
+    TANDOOR
+    KOT #12
+================================
+Order #7 Dine-in
+Table: T4
+Time: 02 Dec 2026, 04:15 pm IST
+Staff: Ravi
+--------------------------------
+2 x Paneer Tikka
+(Full)
+  + Mint Chutney
+  NOTE: Extra charred
+--------------------------------
+ *** CANCELLED
+      ***"
+`;
+
+exports[`packages/receipt > renders normal KOT, CANCEL KOT, and reprint snapshots at 58mm and 80mm with no prices and optional beep 4`] = `
+"   *** CANCELLED ***
+        TANDOOR
+        KOT #12
+================================================
+Order #7 Dine-in
+Table: T4
+Time: 02 Dec 2026, 04:15 pm IST
+Staff: Ravi
+------------------------------------------------
+2 x Paneer Tikka (Full)
+  + Mint Chutney
+  NOTE: Extra charred
+------------------------------------------------
+   *** CANCELLED ***"
+`;
+
+exports[`packages/receipt > renders normal KOT, CANCEL KOT, and reprint snapshots at 58mm and 80mm with no prices and optional beep 5`] = `
+"       *** REPRINT #2 ***
+    TANDOOR
+    KOT #12
+================================
+Order #7 Dine-in
+Table: T4
+Time: 02 Dec 2026, 04:15 pm IST
+Staff: Ravi
+--------------------------------
+2 x Paneer Tikka
+(Full)
+  + Mint Chutney
+  NOTE: Extra charred"
+`;
+
+exports[`packages/receipt > renders normal KOT, CANCEL KOT, and reprint snapshots at 58mm and 80mm with no prices and optional beep 6`] = `
+"               *** REPRINT #2 ***
+        TANDOOR
+        KOT #12
+================================================
+Order #7 Dine-in
+Table: T4
+Time: 02 Dec 2026, 04:15 pm IST
+Staff: Ravi
+------------------------------------------------
+2 x Paneer Tikka (Full)
+  + Mint Chutney
+  NOTE: Extra charred"
+`;

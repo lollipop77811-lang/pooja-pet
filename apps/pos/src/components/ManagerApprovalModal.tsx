@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 
 interface ManagerApprovalModalProps {
   title: string;
+  description?: string;
   loading: boolean;
   error: string | null;
   onApprove: (params: { username: string; pin: string; reason: string }) => void;
@@ -10,6 +11,7 @@ interface ManagerApprovalModalProps {
 
 export function ManagerApprovalModal({
   title,
+  description,
   loading,
   error,
   onApprove,
@@ -50,6 +52,12 @@ export function ManagerApprovalModal({
             Cancel
           </button>
         </div>
+
+        {description && (
+          <p className="rounded-xl bg-amber-950/60 border border-amber-700/70 px-3 py-2 text-xs font-semibold text-amber-200">
+            {description}
+          </p>
+        )}
 
         <div className="space-y-1">
           <label htmlFor="mgr-username" className="block text-sm text-slate-300">

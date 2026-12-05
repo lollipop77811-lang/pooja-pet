@@ -144,6 +144,36 @@ async function main() {
   }
 
   await seedDemoTenants(prisma);
+
+  // Ensure every existing outlet has a default "Kitchen" station
+  const allOutlets = await prisma.outlet.findMany({
+    select: { id: true, tenantId: true },
+  });
+  let createdStations = 0;
+  for (const outlet of allOutlets) {
+    const existingDefault = await prisma.kitchenStation.findFirst({
+      where: {
+        tenantId: outlet.tenantId,
+        outletId: outlet.id,
+        isDefault: true,
+        archivedAt: null,
+      },
+      select: { id: true },
+    });
+    if (!existingDefault) {
+      await prisma.kitchenStation.create({
+        data: {
+          tenantId: outlet.tenantId,
+          outletId: outlet.id,
+          name: 'Kitchen',
+          isDefault: true,
+          sortOrder: 0,
+        },
+      });
+      createdStations += 1;
+    }
+  }
+  console.log(`✅ Verified default "Kitchen" station for ${allOutlets.length} outlets (created ${createdStations})`);
 }
 
 main()

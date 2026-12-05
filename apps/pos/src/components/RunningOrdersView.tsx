@@ -15,6 +15,7 @@ import {
   resumeOrder,
   updateOrder,
 } from '../data-access/pos-api.ts';
+import { connectRealtimeSocket } from '../data-access/realtime-client.ts';
 
 interface RunningOrdersViewProps {
   outletId: string;
@@ -60,6 +61,21 @@ export function RunningOrdersView({
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    return connectRealtimeSocket({
+      outletId,
+      onResyncNeeded: () => {
+        void loadData();
+      },
+      onOrderUpdated: () => {
+        void loadData();
+      },
+      onOrderReady: () => {
+        void loadData();
+      },
+    });
+  }, [outletId, loadData]);
+
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return orders.filter((o) => {
@@ -71,6 +87,16 @@ export function RunningOrdersView({
       return numMatch || custNameMatch || custPhoneMatch;
     });
   }, [orders, typeFilter, searchQuery]);
+
+  const readyForPickupOrders = useMemo(
+    () =>
+      orders.filter(
+        (o) =>
+          (o.orderType === 'TAKEAWAY' || o.orderType === 'DELIVERY') &&
+          Boolean(o.readyAt),
+      ),
+    [orders],
+  );
 
   const freeTables = useMemo(
     () => tables.filter((t) => !t.openOrderId),
@@ -131,6 +157,36 @@ export function RunningOrdersView({
         </div>
       )}
 
+      {readyForPickupOrders.length > 0 && (
+        <section
+          data-testid="ready-for-pickup-list"
+          className="rounded-2xl bg-emerald-950/60 border border-emerald-700/70 p-4 space-y-2"
+        >
+          <h3 className="text-sm font-extrabold uppercase tracking-wider text-emerald-300">
+            Ready for pick-up ({readyForPickupOrders.length})
+          </h3>
+          <div className="flex flex-wrap gap-2">
+            {readyForPickupOrders.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                data-testid={`pickup-ready-order-${o.orderNumber}`}
+                onClick={() =>
+                  void runOrderAction(o.id, async () => {
+                    const fresh = await fetchOrder(o.id);
+                    onOpenOrder(fresh);
+                  })
+                }
+                className="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+              >
+                Order #{o.orderNumber} · {o.orderType}
+                {o.customerName ? ` (${o.customerName})` : ''}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {filteredOrders.length === 0 ? (
         <div className="rounded-2xl bg-slate-900 border border-slate-800 p-8 text-center text-slate-400">
           No running orders match the current filter.
@@ -146,6 +202,15 @@ export function RunningOrdersView({
                   ? 'bg-amber-500/20 text-amber-300'
                   : 'bg-emerald-500/20 text-emerald-300';
 
+            const activeItems = (order.items ?? []).filter((i) => i.status === 'ACTIVE');
+            const kitchenBadge = order.readyAt
+              ? { icon: '✓', label: 'Ready', cls: 'bg-emerald-500 text-slate-950' }
+              : activeItems.some((i) => i.kitchenStatus === 'PREPARING')
+                ? { icon: '🔥', label: 'Preparing', cls: 'bg-amber-500/20 text-amber-300' }
+                : activeItems.some((i) => (i.sentQty ?? 0) > 0 || i.kitchenStatus === 'SENT')
+                  ? { icon: '🍳', label: 'Sent', cls: 'bg-sky-500/20 text-sky-300' }
+                  : { icon: '⏳', label: 'Unsent', cls: 'bg-slate-800 text-slate-300' };
+
             return (
               <div
                 key={order.id}
@@ -153,13 +218,29 @@ export function RunningOrdersView({
                 className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col justify-between gap-4"
               >
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-lg font-bold text-white">
                       Order #{order.orderNumber}
                     </span>
-                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${statusColor}`}>
-                      {order.status}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        data-testid={`running-kitchen-status-${order.orderNumber}`}
+                        className={`px-2 py-0.5 rounded-full text-xs font-bold ${kitchenBadge.cls}`}
+                      >
+                        {kitchenBadge.icon} {kitchenBadge.label}
+                      </span>
+                      {order.readyAt && (
+                        <span
+                          data-testid={`order-ready-badge-${order.orderNumber}`}
+                          className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500 text-slate-950"
+                        >
+                          READY
+                        </span>
+                      )}
+                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${statusColor}`}>
+                        {order.status}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="text-xs text-slate-400 flex items-center justify-between">

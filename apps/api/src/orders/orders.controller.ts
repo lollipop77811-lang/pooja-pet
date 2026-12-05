@@ -82,8 +82,9 @@ export class OrdersController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('itemId', ParseUUIDPipe) itemId: string,
     @Body() dto: UpdateOrderItemDto,
+    @Req() req: Request,
   ): Promise<PosOrderWithDetails> {
-    return this.ordersService.updateItem(user, id, itemId, dto);
+    return this.ordersService.updateItem(user, id, itemId, dto, this.extractIp(req));
   }
 
   @Post(':id/hold')

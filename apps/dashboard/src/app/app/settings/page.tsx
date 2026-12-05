@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Printer, Receipt, Utensils } from "lucide-react";
+import { ChefHat, Printer, Receipt, Utensils } from "lucide-react";
 import {
   Card,
   CardDescription,
@@ -29,6 +29,13 @@ const SETTINGS_SECTIONS = [
     description:
       "Add LAN receipt/KOT printers, print test pages, pair local print agents, and manage device tokens.",
     icon: Printer,
+  },
+  {
+    href: "/app/settings/kitchen",
+    title: "Kitchen & Stations",
+    description:
+      "Configure kitchen stations, KOT printers per station, category and item routing, and KDS options.",
+    icon: ChefHat,
   },
 ] as const;
 

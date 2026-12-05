@@ -1,6 +1,12 @@
-import { startVirtualPrinter } from './server.js';
+import { startVirtualPrinter, type VirtualPrinterDefinition } from './server.js';
 
-function parseArgs(argv: string[]) {
+export interface ParsedCliOptions {
+  webPort: number;
+  paperWidth: 58 | 80;
+  printers: VirtualPrinterDefinition[];
+}
+
+export function parseArgs(argv: string[]): ParsedCliOptions {
   const getNum = (flag: string, fallback: number): number => {
     const idx = argv.indexOf(flag);
     if (idx !== -1 && idx + 1 < argv.length) {
@@ -12,24 +18,88 @@ function parseArgs(argv: string[]) {
     return fallback;
   };
 
-  const tcpPort = getNum('--port', 9100);
   const webPort = getNum('--web-port', 9200);
   const widthArg = getNum('--width', 80);
   const paperWidth: 58 | 80 = widthArg === 58 ? 58 : 80;
-  const offline = argv.includes('--offline');
-  const slowMs = getNum('--slow', 0);
-  const paperOut = argv.includes('--paper-out');
 
-  return { tcpPort, webPort, paperWidth, offline, slowMs, paperOut };
+  const printers: VirtualPrinterDefinition[] = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === '--printer' && i + 1 < argv.length) {
+      const spec = argv[i + 1];
+      const colonIdx = spec.lastIndexOf(':');
+      if (colonIdx > 0) {
+        const label = spec.slice(0, colonIdx).trim();
+        const port = Number(spec.slice(colonIdx + 1));
+        if (label && Number.isInteger(port) && port > 0) {
+          printers.push({ label, tcpPort: port, paperWidth });
+        }
+      }
+      i += 1;
+    }
+  }
+
+  if (printers.length === 0) {
+    printers.push({
+      label: 'receipt',
+      tcpPort: getNum('--port', 9100),
+      paperWidth,
+    });
+  }
+
+  const byLabel = new Map(printers.map((p) => [p.label.toLowerCase(), p]));
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i];
+    if (token === '--offline') {
+      const next = argv[i + 1];
+      if (next && !next.startsWith('--') && byLabel.has(next.toLowerCase())) {
+        byLabel.get(next.toLowerCase())!.offline = true;
+        i += 1;
+      } else {
+        for (const p of printers) p.offline = true;
+      }
+    } else if (token === '--paper-out') {
+      const next = argv[i + 1];
+      if (next && !next.startsWith('--') && byLabel.has(next.toLowerCase())) {
+        byLabel.get(next.toLowerCase())!.paperOut = true;
+        i += 1;
+      } else {
+        for (const p of printers) p.paperOut = true;
+      }
+    } else if (token === '--slow' && i + 1 < argv.length) {
+      const next = argv[i + 1];
+      const colonIdx = next.lastIndexOf(':');
+      if (colonIdx > 0) {
+        const label = next.slice(0, colonIdx).toLowerCase();
+        const ms = Number(next.slice(colonIdx + 1));
+        if (byLabel.has(label) && Number.isFinite(ms) && ms >= 0) {
+          byLabel.get(label)!.slowMs = ms;
+        }
+      } else {
+        const ms = Number(next);
+        if (Number.isFinite(ms) && ms >= 0) {
+          for (const p of printers) p.slowMs = ms;
+        }
+      }
+      i += 1;
+    }
+  }
+
+  return { webPort, paperWidth, printers };
 }
 
 async function main(): Promise<void> {
   const opts = parseArgs(process.argv.slice(2));
   const handle = await startVirtualPrinter(opts);
 
-  console.log(
-    `Virtual Printer running (${opts.paperWidth}mm) | TCP: ${opts.offline ? 'OFFLINE' : `127.0.0.1:${handle.tcpPort}`} | Preview: http://localhost:${handle.webPort}`,
-  );
+  for (const p of opts.printers) {
+    console.log(
+      `Virtual Printer [${p.label}] (${p.paperWidth ?? opts.paperWidth}mm) | TCP: ${
+        p.offline ? 'OFFLINE' : `127.0.0.1:${p.tcpPort}`
+      }`,
+    );
+  }
+  console.log(`Preview UI: http://localhost:${handle.webPort}`);
 
   const shutdown = async () => {
     await handle.close();
@@ -39,7 +109,12 @@ async function main(): Promise<void> {
   process.on('SIGTERM', () => void shutdown());
 }
 
-main().catch((err: unknown) => {
-  console.error('Virtual printer failed:', err);
-  process.exit(1);
-});
+const isEntry =
+  process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop() ?? '');
+
+if (isEntry) {
+  main().catch((err: unknown) => {
+    console.error('Virtual printer failed:', err);
+    process.exit(1);
+  });
+}

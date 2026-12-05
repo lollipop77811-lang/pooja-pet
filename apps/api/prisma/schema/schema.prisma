@@ -80,6 +80,12 @@ model Tenant {
   creditNotes               CreditNote[]
   approvals                 Approval[]
   orderSequences            OrderSequence[]
+  kitchenStations           KitchenStation[]
+  stationRoutes             StationRoute[]
+  stationPrinters           StationPrinter[]
+  kots                      Kot[]
+  kotItems                  KotItem[]
+  kotSequences              KotSequence[]
 
   @@map("tenant")
 }
@@ -130,6 +136,10 @@ model Outlet {
   printJobs          PrintJob[]
   approvals          Approval[]
   orderSequences     OrderSequence[]
+  kitchenStations    KitchenStation[]
+  stationRoutes      StationRoute[]
+  kots               Kot[]
+  kotSequences       KotSequence[]
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -165,6 +175,7 @@ model AppUser {
   createdPrintJobs    PrintJob[]     @relation("PrintJobCreatedBy")
   grantedApprovals    Approval[]     @relation("ApprovalApprovedBy")
   requestedApprovals  Approval[]     @relation("ApprovalRequestedBy")
+  createdKots         Kot[]          @relation("KotCreatedBy")
 
   @@unique([tenantId, username])
   @@unique([tenantId, id])
@@ -339,7 +350,7 @@ model TaxRule {
   createdAt  DateTime   @default(now()) @map("created_at")
   updatedAt  DateTime   @updatedAt @map("updated_at")
 
-  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   menuItems  MenuItem[]
 
   @@unique([tenantId, id])
@@ -357,8 +368,9 @@ model MenuCategory {
   createdAt  DateTime   @default(now()) @map("created_at")
   updatedAt  DateTime   @updatedAt @map("updated_at")
 
-  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   menuItems  MenuItem[]
+  stationRoutes StationRoute[]
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -387,6 +399,7 @@ model MenuItem {
   itemAddonGroups      ItemAddonGroup[]
   outletAvailabilities ItemOutletAvailability[]
   orderItems           OrderItem[]
+  stationRoutes        StationRoute[]
 
   @@unique([tenantId, id])
   @@index([tenantId])

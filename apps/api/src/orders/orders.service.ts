@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   type Approval,
@@ -27,12 +28,17 @@ import { ApprovalsService } from '../approvals/approvals.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator.js';
 import { computeFinancialYear, InvoicesService } from '../invoices/invoices.service.js';
+import { KitchenService } from '../kitchen/kitchen.service.js';
 import {
   DEFAULT_OUTLET_SETTINGS,
+  defaultKotModeForBusinessType,
   OUTLET_GST_SCHEMES,
+  OUTLET_KOT_MODES,
   type OutletGstScheme,
+  type OutletKotMode,
 } from '../outlets/dto/outlet.dto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { RealtimeService } from '../realtime/realtime.service.js';
 import type {
   AddOrderItemsDto,
   ApplyDiscountDto,
@@ -82,6 +88,8 @@ interface ParsedOutletSettings {
   businessDayStartHour: number;
   maxDiscountBpWithoutApproval: number;
   serviceCharge: { enabled: boolean; rateBp: number; taxRateBp: number };
+  kotMode: OutletKotMode;
+  autoSendOnlineOrders: boolean;
 }
 
 export function computeBusinessDate(now: Date, businessDayStartHour: number): string {
@@ -97,10 +105,26 @@ export class OrdersService {
     private readonly auditService: AuditService,
     private readonly approvalsService: ApprovalsService,
     private readonly invoicesService: InvoicesService,
+    private readonly kitchenService: KitchenService,
+    @Optional() private readonly realtimeService?: RealtimeService,
   ) {}
 
+  private async emitOrderUpdated(order: {
+    outletId: string;
+    id: string;
+    status: string;
+    version: number;
+  }): Promise<void> {
+    await this.realtimeService?.emitOrderUpdated({
+      outletId: order.outletId,
+      orderId: order.id,
+      status: order.status,
+      version: order.version,
+    });
+  }
+
   async create(user: AuthenticatedUser, dto: CreateOrderDto): Promise<PosOrderWithDetails> {
-    return this.prisma.withTenant(user.tenantId, async (tx) => {
+    const result = await this.prisma.withTenant(user.tenantId, async (tx) => {
       const existing = await tx.posOrder.findUnique({
         where: {
           tenantId_clientId: { tenantId: user.tenantId, clientId: dto.clientId },
@@ -109,11 +133,11 @@ export class OrdersService {
       });
       if (existing) {
         await this.assertOutletAccess(tx, user, existing.outletId);
-        return existing;
+        return { order: existing, sentKotIds: [] as string[], outletId: existing.outletId };
       }
 
       const outlet = await this.assertOutletAccess(tx, user, dto.outletId);
-      const outletSettings = this.parseOutletSettings(outlet.settings);
+      const outletSettings = this.parseOutletSettings(outlet.settings, outlet.businessType);
 
       const normalizedChannelCode = dto.channelCode.trim().toUpperCase();
       const channel = await tx.salesChannel.findFirst({
@@ -200,12 +224,39 @@ export class OrdersService {
       });
 
       const totals = this.recalculateTotalsJson(created, outletSettings.roundOff);
-      return tx.posOrder.update({
+      const savedOrder = await tx.posOrder.update({
         where: { id: created.id },
         data: { totals },
         include: ORDER_INCLUDE,
       });
+
+      const shouldAutoSend =
+        outletSettings.kotMode === 'AUTO_ON_SAVE' ||
+        (dto.aggregator != null && outletSettings.autoSendOnlineOrders);
+
+      let sentKotIds: string[] = [];
+      if (shouldAutoSend) {
+        const kots = await this.kitchenService.sendUnsentItemsInTx(tx, user, savedOrder.id);
+        sentKotIds = kots.map((k) => k.id);
+      }
+
+      const finalOrder =
+        sentKotIds.length > 0 ? await this.loadOrderOrThrow(tx, user, savedOrder.id) : savedOrder;
+
+      return { order: finalOrder, sentKotIds, outletId: outlet.id };
     });
+
+    if (result.sentKotIds.length > 0) {
+      await this.kitchenService.notifyKotsCreated(
+        user.tenantId,
+        result.outletId,
+        result.order.id,
+        result.sentKotIds,
+      );
+    }
+
+    await this.emitOrderUpdated(result.order);
+    return result.order;
   }
 
   async addItems(
@@ -213,19 +264,19 @@ export class OrdersService {
     orderId: string,
     dto: AddOrderItemsDto,
   ): Promise<PosOrderWithDetails> {
-    return this.prisma.withTenant(user.tenantId, async (tx) => {
+    const result = await this.prisma.withTenant(user.tenantId, async (tx) => {
       const order = await this.loadOrderOrThrow(tx, user, orderId);
 
       const existingClientIds = new Set(order.items.map((item) => item.clientId));
       if (dto.items.every((item) => existingClientIds.has(item.clientId))) {
-        return order;
+        return { order, sentKotIds: [] as string[], outletId: order.outletId };
       }
 
       this.assertVersion(order, dto.version);
       this.assertModifiable(order);
 
       const outlet = await this.assertOutletAccess(tx, user, order.outletId);
-      const outletSettings = this.parseOutletSettings(outlet.settings);
+      const outletSettings = this.parseOutletSettings(outlet.settings, outlet.businessType);
 
       const newItemsOnly = dto.items.filter((item) => !existingClientIds.has(item.clientId));
       const preparedItems = await this.prepareOrderItems(
@@ -256,8 +307,35 @@ export class OrdersService {
         })),
       });
 
-      return this.recalculateAndBumpVersion(tx, order.id, outletSettings.roundOff);
+      const updated = await this.recalculateAndBumpVersion(tx, order.id, outletSettings.roundOff);
+
+      const shouldAutoSend =
+        outletSettings.kotMode === 'AUTO_ON_SAVE' ||
+        (order.aggregator != null && outletSettings.autoSendOnlineOrders);
+
+      let sentKotIds: string[] = [];
+      if (shouldAutoSend) {
+        const kots = await this.kitchenService.sendUnsentItemsInTx(tx, user, order.id);
+        sentKotIds = kots.map((k) => k.id);
+      }
+
+      const finalOrder =
+        sentKotIds.length > 0 ? await this.loadOrderOrThrow(tx, user, order.id) : updated;
+
+      return { order: finalOrder, sentKotIds, outletId: order.outletId };
     });
+
+    if (result.sentKotIds.length > 0) {
+      await this.kitchenService.notifyKotsCreated(
+        user.tenantId,
+        result.outletId,
+        result.order.id,
+        result.sentKotIds,
+      );
+    }
+
+    await this.emitOrderUpdated(result.order);
+    return result.order;
   }
 
   async updateItem(
@@ -265,8 +343,9 @@ export class OrdersService {
     orderId: string,
     itemId: string,
     dto: UpdateOrderItemDto,
+    ip = 'unknown',
   ): Promise<PosOrderWithDetails> {
-    return this.prisma.withTenant(user.tenantId, async (tx) => {
+    const result = await this.prisma.withTenant(user.tenantId, async (tx) => {
       const order = await this.loadOrderOrThrow(tx, user, orderId);
       this.assertVersion(order, dto.version);
       this.assertModifiable(order);
@@ -279,20 +358,106 @@ export class OrdersService {
       }
 
       const outlet = await this.assertOutletAccess(tx, user, order.outletId);
-      const outletSettings = this.parseOutletSettings(outlet.settings);
+      const outletSettings = this.parseOutletSettings(outlet.settings, outlet.businessType);
+
+      const sentKotIds: string[] = [];
+      let nextSentQty = targetItem.sentQty;
+
+      if (targetItem.sentQty > 0) {
+        if (dto.notes !== undefined) {
+          const normalizedNotes = dto.notes ? dto.notes.trim() : null;
+          if (normalizedNotes !== targetItem.notes) {
+            throw new BadRequestException(
+              'Cannot edit notes or add-ons after item is sent to kitchen; void and re-add instead',
+            );
+          }
+        }
+
+        if (dto.qty !== undefined && dto.qty < targetItem.sentQty) {
+          if (!dto.approvalId) {
+            throw new ForbiddenException(
+              'Decreasing quantity of an item sent to kitchen requires manager approval',
+            );
+          }
+          const approval = await this.approvalsService.consumeApproval(tx, {
+            tenantId: user.tenantId,
+            outletId: order.outletId,
+            orderId: order.id,
+            action: ApprovalAction.VOID_ITEM,
+            approvalId: dto.approvalId,
+          });
+
+          const cancelledQty = targetItem.sentQty - dto.qty;
+          nextSentQty = dto.qty;
+
+          const menuItem = await tx.menuItem.findFirstOrThrow({
+            where: { id: targetItem.menuItemId, tenantId: user.tenantId },
+            select: { categoryId: true },
+          });
+
+          const cancelKot = await this.kitchenService.createCancelKotInTx(tx, user, {
+            outletId: order.outletId,
+            orderId: order.id,
+            businessDate: order.businessDate,
+            orderItem: {
+              id: targetItem.id,
+              menuItemId: targetItem.menuItemId,
+              categoryId: menuItem.categoryId,
+              itemName: targetItem.itemName,
+              variantName: targetItem.variantName,
+              addons: targetItem.addons,
+              notes: targetItem.notes,
+            },
+            cancelledQty,
+          });
+          sentKotIds.push(cancelKot.id);
+
+          await this.auditService.record({
+            tenantId: user.tenantId,
+            userId: user.userId,
+            action: 'ORDER_ITEM_QTY_REDUCED',
+            entityType: 'order_item',
+            entityId: targetItem.id,
+            metadata: {
+              outletId: order.outletId,
+              orderId: order.id,
+              cancelledQty,
+              cancelKotId: cancelKot.id,
+              approvalId: approval.id,
+              approvedBy: approval.approvedBy,
+              reason: dto.reason?.trim() || null,
+            },
+            ip,
+            tx,
+          });
+        }
+      }
 
       await tx.orderItem.update({
         where: { id: targetItem.id },
         data: {
-          ...(dto.qty !== undefined ? { qty: dto.qty } : {}),
+          ...(dto.qty !== undefined ? { qty: dto.qty, sentQty: nextSentQty } : {}),
           ...(dto.notes !== undefined
             ? { notes: dto.notes ? dto.notes.trim() : null }
             : {}),
         },
       });
 
-      return this.recalculateAndBumpVersion(tx, order.id, outletSettings.roundOff);
+      const updated = await this.recalculateAndBumpVersion(tx, order.id, outletSettings.roundOff);
+      return { order: updated, sentKotIds, outletId: order.outletId };
     });
+
+    if (result.sentKotIds.length > 0) {
+      await this.kitchenService.notifyKotsCreated(
+        user.tenantId,
+        result.outletId,
+        result.order.id,
+        result.sentKotIds,
+      );
+    }
+
+    await this.emitOrderUpdated(result.order);
+    return result.order;
   }
 
   async hold(
@@ -300,7 +465,7 @@ export class OrdersService {
     orderId: string,
     dto: OrderVersionDto,
   ): Promise<PosOrderWithDetails> {
-    return this.prisma.withTenant(user.tenantId, async (tx) => {
+    const updated = await this.prisma.withTenant(user.tenantId, async (tx) => {
       const order = await this.loadOrderOrThrow(tx, user, orderId);
       this.assertVersion(order, dto.version);
 
@@ -314,6 +479,8 @@ export class OrdersService {
         include: ORDER_INCLUDE,
       });
     });
+    await this.emitOrderUpdated(updated);
+    return updated;
   }
 
   async resume(
@@ -321,7 +488,7 @@ export class OrdersService {
     orderId: string,
     dto: OrderVersionDto,
   ): Promise<PosOrderWithDetails> {
-    return this.prisma.withTenant(user.tenantId, async (tx) => {
+    const updated = await this.prisma.withTenant(user.tenantId, async (tx) => {
       const order = await this.loadOrderOrThrow(tx, user, orderId);
       this.assertVersion(order, dto.version);
 
@@ -335,6 +502,8 @@ export class OrdersService {
         include: ORDER_INCLUDE,
       });
     });
+    await this.emitOrderUpdated(updated);
+    return updated;
   }
 
   async update(
@@ -387,7 +556,7 @@ export class OrdersService {
     dto: CancelOrderDto,
     ip: string,
   ): Promise<PosOrderWithDetails> {
-    return this.prisma.withTenant(user.tenantId, async (tx) => {
+    const cancelled = await this.prisma.withTenant(user.tenantId, async (tx) => {
       const order = await this.loadOrderOrThrow(tx, user, orderId);
       this.assertVersion(order, dto.version);
 
@@ -430,6 +599,8 @@ export class OrdersService {
 
       return cancelled;
     });
+    await this.emitOrderUpdated(cancelled);
+    return cancelled;
   }
 
   async applyDiscount(
@@ -447,7 +618,7 @@ export class OrdersService {
       }
 
       const outlet = await this.assertOutletAccess(tx, user, order.outletId);
-      const outletSettings = this.parseOutletSettings(outlet.settings);
+      const outletSettings = this.parseOutletSettings(outlet.settings, outlet.businessType);
 
       const lineDiscountMap = new Map<string, BillDiscountInput | null>();
       for (const entry of dto.lineDiscounts ?? []) {
@@ -565,7 +736,7 @@ export class OrdersService {
     dto: VoidOrderItemDto,
     ip: string,
   ): Promise<PosOrderWithDetails> {
-    return this.prisma.withTenant(user.tenantId, async (tx) => {
+    const result = await this.prisma.withTenant(user.tenantId, async (tx) => {
       const order = await this.loadOrderOrThrow(tx, user, orderId);
       this.assertVersion(order, dto.version);
 
@@ -580,12 +751,14 @@ export class OrdersService {
         throw new NotFoundException('Active order item not found');
       }
 
-      const requiresApproval = order.status === 'BILLED';
+      const requiresApproval = order.status === 'BILLED' || targetItem.sentQty > 0;
       let approval: Approval | null = null;
       if (requiresApproval) {
         if (!dto.approvalId) {
           throw new ForbiddenException(
-            'Voiding an item on a billed order requires manager approval',
+            targetItem.sentQty > 0
+              ? 'Voiding an item already sent to kitchen requires manager approval'
+              : 'Voiding an item on a billed order requires manager approval',
           );
         }
         approval = await this.approvalsService.consumeApproval(tx, {
@@ -606,12 +779,37 @@ export class OrdersService {
       }
 
       const outlet = await this.assertOutletAccess(tx, user, order.outletId);
-      const outletSettings = this.parseOutletSettings(outlet.settings);
+      const outletSettings = this.parseOutletSettings(outlet.settings, outlet.businessType);
+
+      const sentKotIds: string[] = [];
+      if (targetItem.sentQty > 0) {
+        const menuItem = await tx.menuItem.findFirstOrThrow({
+          where: { id: targetItem.menuItemId, tenantId: user.tenantId },
+          select: { categoryId: true },
+        });
+        const cancelKot = await this.kitchenService.createCancelKotInTx(tx, user, {
+          outletId: order.outletId,
+          orderId: order.id,
+          businessDate: order.businessDate,
+          orderItem: {
+            id: targetItem.id,
+            menuItemId: targetItem.menuItemId,
+            categoryId: menuItem.categoryId,
+            itemName: targetItem.itemName,
+            variantName: targetItem.variantName,
+            addons: targetItem.addons,
+            notes: targetItem.notes,
+          },
+          cancelledQty: targetItem.sentQty,
+        });
+        sentKotIds.push(cancelKot.id);
+      }
 
       await tx.orderItem.update({
         where: { id: targetItem.id },
         data: {
           status: 'VOIDED',
+          ...(targetItem.sentQty > 0 ? { kitchenStatus: 'CANCELLED' } : {}),
           voidReason: dto.reason.trim(),
           voidedBy: user.userId,
           approvalId: approval?.id ?? null,
@@ -637,13 +835,26 @@ export class OrdersService {
           approvedBy: approval?.approvedBy ?? null,
           approvalId: approval?.id ?? null,
           reason: dto.reason.trim(),
+          cancelKotId: sentKotIds[0] ?? null,
         },
         ip,
         tx,
       });
 
-      return updated;
+      return { order: updated, sentKotIds, outletId: order.outletId };
     });
+
+    if (result.sentKotIds.length > 0) {
+      await this.kitchenService.notifyKotsCreated(
+        user.tenantId,
+        result.outletId,
+        result.order.id,
+        result.sentKotIds,
+      );
+    }
+
+    await this.emitOrderUpdated(result.order);
+    return result.order;
   }
 
   async updateServiceCharge(
@@ -662,7 +873,7 @@ export class OrdersService {
       }
 
       const outlet = await this.assertOutletAccess(tx, user, order.outletId);
-      const outletSettings = this.parseOutletSettings(outlet.settings);
+      const outletSettings = this.parseOutletSettings(outlet.settings, outlet.businessType);
       const existingSc =
         order.serviceCharge &&
         typeof order.serviceCharge === 'object' &&
@@ -725,7 +936,7 @@ export class OrdersService {
     dto: CreatePaymentDto,
     ip: string,
   ): Promise<PosOrderWithDetails> {
-    return this.prisma.withTenant(user.tenantId, async (tx) => {
+    const updated = await this.prisma.withTenant(user.tenantId, async (tx) => {
       const existingPayment = await tx.payment.findUnique({
         where: {
           tenantId_clientId: { tenantId: user.tenantId, clientId: dto.clientId },
@@ -746,6 +957,8 @@ export class OrdersService {
       await this.applyPaymentsInTx(tx, user, order, [dto], ip);
       return this.loadOrderOrThrow(tx, user, order.id);
     });
+    await this.emitOrderUpdated(updated);
+    return updated;
   }
 
   async settle(
@@ -754,13 +967,13 @@ export class OrdersService {
     dto: SettleOrderDto,
     ip: string,
   ): Promise<PosOrderWithDetails> {
-    return this.prisma.withTenant(
+    const result = await this.prisma.withTenant(
       user.tenantId,
       async (tx) => {
         const order = await this.loadOrderOrThrow(tx, user, orderId);
         const existingClientIds = new Set(order.payments.map((p) => p.clientId));
         if (dto.payments.every((p) => existingClientIds.has(p.clientId))) {
-          return order;
+          return { order, sentKotIds: [] as string[], outletId: order.outletId };
         }
 
         if (!order.invoice) {
@@ -777,13 +990,32 @@ export class OrdersService {
           }
         }
 
+        let sentKotIds: string[] = [];
+        if (order.orderType === 'TAKEAWAY' || order.orderType === 'DELIVERY') {
+          const kots = await this.kitchenService.sendUnsentItemsInTx(tx, user, order.id);
+          sentKotIds = kots.map((k) => k.id);
+        }
+
         const refreshed = await this.loadOrderOrThrow(tx, user, order.id);
         const newPayments = dto.payments.filter((p) => !existingClientIds.has(p.clientId));
         await this.applyPaymentsInTx(tx, user, refreshed, newPayments, ip);
-        return this.loadOrderOrThrow(tx, user, order.id);
+        const finalOrder = await this.loadOrderOrThrow(tx, user, order.id);
+        return { order: finalOrder, sentKotIds, outletId: order.outletId };
       },
       { maxWait: 30000, timeout: 30000 },
     );
+
+    if (result.sentKotIds.length > 0) {
+      await this.kitchenService.notifyKotsCreated(
+        user.tenantId,
+        result.outletId,
+        result.order.id,
+        result.sentKotIds,
+      );
+    }
+
+    await this.emitOrderUpdated(result.order);
+    return result.order;
   }
 
   private async issueInvoiceInTx(
@@ -1368,7 +1600,10 @@ export class OrdersService {
     return undefined;
   }
 
-  private parseOutletSettings(raw: Prisma.JsonValue): ParsedOutletSettings {
+  private parseOutletSettings(
+    raw: Prisma.JsonValue,
+    businessType: BusinessType = 'RESTAURANT',
+  ): ParsedOutletSettings {
     const obj =
       raw && typeof raw === 'object' && !Array.isArray(raw)
         ? (raw as Record<string, unknown>)
@@ -1420,6 +1655,15 @@ export class OrdersService {
             ? rawSc.taxRateBp
             : DEFAULT_OUTLET_SETTINGS.serviceCharge.taxRateBp,
       },
+      kotMode:
+        typeof obj.kotMode === 'string' &&
+        OUTLET_KOT_MODES.includes(obj.kotMode as OutletKotMode)
+          ? (obj.kotMode as OutletKotMode)
+          : defaultKotModeForBusinessType(businessType),
+      autoSendOnlineOrders:
+        typeof obj.autoSendOnlineOrders === 'boolean'
+          ? obj.autoSendOnlineOrders
+          : DEFAULT_OUTLET_SETTINGS.autoSendOnlineOrders,
     };
   }
 

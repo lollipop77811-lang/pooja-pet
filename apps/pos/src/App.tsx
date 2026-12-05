@@ -1,6 +1,7 @@
 import type { MeResponse, OutletSummary } from '@restaurant-saas/shared-types';
 import { useCallback, useEffect, useState } from 'react';
 import { DeviceSetupScreen } from './components/DeviceSetupScreen.tsx';
+import { KitchenScreen } from './components/KitchenScreen.tsx';
 import { PinKeypadLogin } from './components/PinKeypadLogin.tsx';
 import { PosWorkspace } from './components/PosWorkspace.tsx';
 import {
@@ -121,6 +122,39 @@ export function App() {
           setOutletCode(null);
           handleSwitchUser();
         }}
+        onSwitchUser={handleSwitchUser}
+      />
+    );
+  }
+
+  const isKitchenRoute =
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/kitchen');
+
+  if (isKitchenRoute) {
+    if (!me.permissions.includes('kitchen.update')) {
+      return (
+        <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
+          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-8 max-w-md text-center space-y-4">
+            <h1 className="text-2xl font-bold text-rose-400">Kitchen Access Denied</h1>
+            <p className="text-sm text-slate-300">
+              Your role ({me.role.name}) does not have the kitchen.update permission.
+            </p>
+            <button
+              type="button"
+              onClick={handleSwitchUser}
+              className="h-11 px-5 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold cursor-pointer"
+            >
+              Switch User
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <KitchenScreen
+        me={me}
+        outlet={outlet}
         onSwitchUser={handleSwitchUser}
       />
     );

@@ -53,6 +53,34 @@ enum ApprovalAction {
   REPRINT
 }
 
+enum OrderItemKitchenStatus {
+  PENDING
+  SENT
+  PREPARING
+  READY
+  SERVED
+  CANCELLED
+}
+
+enum KotKind {
+  NEW
+  CANCEL
+}
+
+enum KotStatus {
+  NEW
+  PREPARING
+  READY
+  SERVED
+}
+
+enum KotPrintStatus {
+  NOT_PRINTED
+  QUEUED
+  PRINTED
+  FAILED
+}
+
 // 24. dining_area: tenant_id, outlet_id, name, sort_order, archived_at
 model DiningArea {
   id         String        @id @default(uuid()) @db.Uuid
@@ -123,6 +151,7 @@ model PosOrder {
   notes              String?
   version            Int             @default(1)
   createdBy          String          @map("created_by") @db.Uuid
+  readyAt            DateTime?       @map("ready_at")
   closedAt           DateTime?       @map("closed_at")
   createdAt          DateTime        @default(now()) @map("created_at")
   updatedAt          DateTime        @updatedAt @map("updated_at")
@@ -136,6 +165,7 @@ model PosOrder {
   payments           Payment[]
   invoice            Invoice?
   approvals          Approval[]
+  kots               Kot[]
 
   @@unique([tenantId, clientId])
   @@unique([tenantId, id])
@@ -164,19 +194,23 @@ model OrderItem {
   status         OrderItemStatus @default(ACTIVE)
   voidReason     String?         @map("void_reason")
   voidedBy       String?         @map("voided_by") @db.Uuid
-  approvalId     String?         @map("approval_id") @db.Uuid
-  sortOrder      Int             @default(0) @map("sort_order")
-  createdAt      DateTime        @default(now()) @map("created_at")
-  updatedAt      DateTime        @updatedAt @map("updated_at")
+  approvalId     String?                @map("approval_id") @db.Uuid
+  sentQty        Int                    @default(0) @map("sent_qty")
+  kitchenStatus  OrderItemKitchenStatus @default(PENDING) @map("kitchen_status")
+  sortOrder      Int                    @default(0) @map("sort_order")
+  createdAt      DateTime               @default(now()) @map("created_at")
+  updatedAt      DateTime               @updatedAt @map("updated_at")
 
-  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  order          PosOrder        @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
-  menuItem       MenuItem        @relation(fields: [tenantId, menuItemId], references: [tenantId, id], onDelete: Restrict)
-  variant        Variant         @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Restrict)
-  voider         AppUser?        @relation("OrderItemVoidedBy", fields: [tenantId, voidedBy], references: [tenantId, id], onDelete: SetNull)
-  approval       Approval?       @relation(fields: [tenantId, approvalId], references: [tenantId, id], onDelete: SetNull)
+  tenant         Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order          PosOrder               @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+  menuItem       MenuItem               @relation(fields: [tenantId, menuItemId], references: [tenantId, id], onDelete: Restrict)
+  variant        Variant                @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Restrict)
+  voider         AppUser?               @relation("OrderItemVoidedBy", fields: [tenantId, voidedBy], references: [tenantId, id], onDelete: SetNull)
+  approval       Approval?              @relation(fields: [tenantId, approvalId], references: [tenantId, id], onDelete: SetNull)
+  kotItems       KotItem[]
 
   @@unique([tenantId, clientId])
+  @@unique([tenantId, id])
   @@index([tenantId])
   @@index([tenantId, orderId])
   @@map("order_item")
@@ -332,4 +366,156 @@ model OrderSequence {
   @@unique([outletId, businessDate])
   @@index([tenantId])
   @@map("order_sequence")
+}
+
+// 34. kitchen_station
+model KitchenStation {
+  id         String           @id @default(uuid()) @db.Uuid
+  tenantId   String           @map("tenant_id") @db.Uuid
+  outletId   String           @map("outlet_id") @db.Uuid
+  name       String
+  isDefault  Boolean          @default(false) @map("is_default")
+  sortOrder  Int              @default(0) @map("sort_order")
+  archivedAt DateTime?        @map("archived_at")
+  createdAt  DateTime         @default(now()) @map("created_at")
+  updatedAt  DateTime         @updatedAt @map("updated_at")
+
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet     Outlet           @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+  routes     StationRoute[]
+  printers   StationPrinter[]
+  kots       Kot[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId])
+  @@map("kitchen_station")
+}
+
+// 35. station_route
+model StationRoute {
+  id         String         @id @default(uuid()) @db.Uuid
+  tenantId   String         @map("tenant_id") @db.Uuid
+  outletId   String         @map("outlet_id") @db.Uuid
+  stationId  String         @map("station_id") @db.Uuid
+  categoryId String?        @map("category_id") @db.Uuid
+  itemId     String?        @map("item_id") @db.Uuid
+  createdAt  DateTime       @default(now()) @map("created_at")
+  updatedAt  DateTime       @updatedAt @map("updated_at")
+
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet     Outlet         @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+  station    KitchenStation @relation(fields: [tenantId, stationId], references: [tenantId, id], onDelete: Cascade)
+  category   MenuCategory?  @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Cascade)
+  item       MenuItem?      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([outletId, categoryId])
+  @@unique([outletId, itemId])
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId])
+  @@index([tenantId, stationId])
+  @@map("station_route")
+}
+
+// 36. station_printer
+model StationPrinter {
+  id        String         @id @default(uuid()) @db.Uuid
+  tenantId  String         @map("tenant_id") @db.Uuid
+  stationId String         @map("station_id") @db.Uuid
+  printerId String         @map("printer_id") @db.Uuid
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  station   KitchenStation @relation(fields: [tenantId, stationId], references: [tenantId, id], onDelete: Cascade)
+  printer   Printer        @relation(fields: [tenantId, printerId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([stationId, printerId])
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, stationId])
+  @@map("station_printer")
+}
+
+// 37. kot
+model Kot {
+  id           String         @id @default(uuid()) @db.Uuid
+  tenantId     String         @map("tenant_id") @db.Uuid
+  outletId     String         @map("outlet_id") @db.Uuid
+  orderId      String         @map("order_id") @db.Uuid
+  stationId    String         @map("station_id") @db.Uuid
+  kotNumber    Int            @map("kot_number")
+  businessDate String         @map("business_date")
+  kind         KotKind        @default(NEW)
+  status       KotStatus      @default(NEW)
+  createdBy    String         @map("created_by") @db.Uuid
+  sentAt       DateTime       @default(now()) @map("sent_at")
+  readyAt      DateTime?      @map("ready_at")
+  servedAt     DateTime?      @map("served_at")
+  printStatus    KotPrintStatus @default(NOT_PRINTED) @map("print_status")
+  reprintCount   Int            @default(0) @map("reprint_count")
+  acknowledgedAt DateTime?      @map("acknowledged_at")
+  version        Int            @default(1)
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet       Outlet         @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+  order        PosOrder       @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+  station      KitchenStation @relation(fields: [tenantId, stationId], references: [tenantId, id], onDelete: Restrict)
+  creator      AppUser        @relation("KotCreatedBy", fields: [tenantId, createdBy], references: [tenantId, id], onDelete: Restrict)
+  items        KotItem[]
+
+  @@unique([outletId, businessDate, kotNumber])
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId, status])
+  @@index([tenantId, outletId, businessDate])
+  @@index([tenantId, orderId])
+  @@map("kot")
+}
+
+// 38. kot_item
+model KotItem {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  kotId       String    @map("kot_id") @db.Uuid
+  orderItemId String    @map("order_item_id") @db.Uuid
+  itemName    String    @map("item_name")
+  variantName String    @map("variant_name")
+  addons      Json      @default("[]")
+  qty         Int
+  notes       String?
+  status      KotStatus @default(NEW)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kot         Kot       @relation(fields: [tenantId, kotId], references: [tenantId, id], onDelete: Cascade)
+  orderItem   OrderItem @relation(fields: [tenantId, orderItemId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, kotId])
+  @@index([tenantId, orderItemId])
+  @@map("kot_item")
+}
+
+// 39. kot_sequence
+model KotSequence {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  outletId     String   @map("outlet_id") @db.Uuid
+  businessDate String   @map("business_date")
+  nextNo       Int      @default(1) @map("next_no")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet       Outlet   @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([outletId, businessDate])
+  @@index([tenantId])
+  @@map("kot_sequence")
 }

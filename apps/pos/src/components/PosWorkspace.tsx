@@ -11,8 +11,14 @@ import {
   fetchMenuVersion,
   fetchPosMenu,
   loadPosMenuWithCache,
+  reprintKot,
 } from '../data-access/pos-api.ts';
+import {
+  connectRealtimeSocket,
+  type PrintFailedRealtimePayload,
+} from '../data-access/realtime-client.ts';
 import { BillingScreen } from './BillingScreen.tsx';
+import { KitchenScreen } from './KitchenScreen.tsx';
 import { OrderScreen } from './OrderScreen.tsx';
 import { RunningOrdersView } from './RunningOrdersView.tsx';
 import { TableView } from './TableView.tsx';
@@ -73,10 +79,48 @@ export function PosWorkspace({
   const [activeOrder, setActiveOrder] = useState<PosOrderSummary | null>(null);
   const [draftTable, setDraftTable] = useState<{ tableId: string; guests: number } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [printFailures, setPrintFailures] = useState<PrintFailedRealtimePayload[]>([]);
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
   }, []);
+
+  useEffect(() => {
+    const playReadySound = () => {
+      try {
+        const Ctx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!Ctx) return;
+        const ctx = new Ctx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.setValueAtTime(987.77, ctx.currentTime);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.26);
+      } catch {
+        // Ignore audio restrictions.
+      }
+    };
+
+    return connectRealtimeSocket({
+      outletId: outlet.id,
+      onPrintFailed: (payload) => {
+        setPrintFailures((prev) => [
+          payload,
+          ...prev.filter((p) => p.jobId !== payload.jobId),
+        ]);
+      },
+      onOrderReady: (payload) => {
+        playReadySound();
+        showToast(`Order is ready for pick-up (${payload.orderId.slice(0, 8)})`);
+      },
+    });
+  }, [outlet.id, showToast]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -203,6 +247,77 @@ export function PosWorkspace({
         </div>
       )}
 
+      {printFailures.length > 0 && (
+        <div
+          role="alert"
+          data-testid="print-failed-banner"
+          className="bg-amber-950 border-b border-amber-700 px-4 py-2.5 space-y-1.5 text-sm text-amber-100"
+        >
+          {printFailures.map((pf) => (
+            <div key={pf.jobId} className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                KOT print failed{pf.error ? `: ${pf.error}` : ''}
+              </span>
+              <div className="flex items-center gap-2">
+                {pf.kotId && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void reprintKot(pf.kotId!)
+                          .then(() => {
+                            setPrintFailures((prev) =>
+                              prev.filter((item) => item.jobId !== pf.jobId),
+                            );
+                            showToast('KOT print retried.');
+                          })
+                          .catch((err: unknown) => {
+                            showToast(
+                              err instanceof Error ? err.message : 'Retry print failed',
+                            );
+                          });
+                      }}
+                      className="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold cursor-pointer"
+                    >
+                      Retry
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void reprintKot(pf.kotId!)
+                          .then(() => {
+                            setPrintFailures((prev) =>
+                              prev.filter((item) => item.jobId !== pf.jobId),
+                            );
+                            showToast('KOT reprinted.');
+                          })
+                          .catch((err: unknown) => {
+                            showToast(
+                              err instanceof Error ? err.message : 'Reprint failed',
+                            );
+                          });
+                      }}
+                      className="px-3 py-1 rounded-lg bg-slate-800 text-amber-200 text-xs font-bold cursor-pointer"
+                    >
+                      Reprint
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPrintFailures((prev) => prev.filter((item) => item.jobId !== pf.jobId))
+                  }
+                  className="text-xs underline cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {toastMessage && (
         <div
           role="status"
@@ -290,12 +405,12 @@ export function PosWorkspace({
         )}
 
         {activeTab === 'kitchen' && (
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-6">
-            <h2 className="text-lg font-bold text-white">Kitchen Display</h2>
-            <p className="text-sm text-slate-400 mt-1">
-              KDS status updates are enabled for {outlet.name}.
-            </p>
-          </div>
+          <KitchenScreen
+            me={me}
+            outlet={outlet}
+            onSwitchUser={onSwitchUser}
+            onExitToPos={() => setActiveTab('orders')}
+          />
         )}
 
         {activeTab === 'availability' && (

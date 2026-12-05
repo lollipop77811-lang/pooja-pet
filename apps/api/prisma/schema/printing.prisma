@@ -37,9 +37,10 @@ model Printer {
   createdAt  DateTime          @default(now()) @map("created_at")
   updatedAt  DateTime          @updatedAt @map("updated_at")
 
-  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  outlet     Outlet            @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
-  jobs       PrintJob[]
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet          Outlet            @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+  jobs            PrintJob[]
+  stationPrinters StationPrinter[]
 
   @@unique([tenantId, id])
   @@index([tenantId])

@@ -51,15 +51,18 @@ pnpm --filter dashboard dev
 # Super Admin Console (http://localhost:3002)
 pnpm --filter admin dev
 
-# POS PWA (http://localhost:3003)
+# POS PWA (http://localhost:3003) & Kitchen Display (/kitchen -> http://localhost:3003/kitchen)
 pnpm --filter pos dev
 
 # Print Agent (pairs with a 6-digit code from /app/settings/printers)
 pnpm --filter print-agent dev -- --api http://localhost:3000 --code <6-digit-code> --name "Front Counter"
 
-# Development Virtual Receipt Printer (TCP :9100, Preview http://localhost:9200)
+# Development Virtual Receipt & KOT Printer (Preview http://localhost:9200)
+# Single printer (TCP :9100):
 pnpm virtual-printer
-# Fault simulation options: --offline, --slow 6000, --paper-out, --width 58|80
+# Multiple station printers side by side:
+pnpm virtual-printer --printer receipt:9100 --printer tandoor:9101 --printer bar:9102
+# Fault simulation options (globally or per printer label): --offline <label>, --slow <label>:<ms>, --paper-out <label>, --width 58|80
 ```
 
 In development, OTP codes for `/signup` and `/login` are logged to the API server console via `ConsoleOtpSender`.

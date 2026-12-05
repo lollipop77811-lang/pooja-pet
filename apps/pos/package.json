@@ -15,7 +15,8 @@
     "@restaurant-saas/pricing": "workspace:*",
     "@restaurant-saas/shared-types": "workspace:*",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

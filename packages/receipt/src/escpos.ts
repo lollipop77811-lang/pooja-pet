@@ -8,6 +8,7 @@ import type {
 export interface EscPosRenderOptions {
   paperWidth: ReceiptPaperWidthEscPos;
   openCashDrawer?: boolean;
+  beep?: boolean;
 }
 
 const ESC_INIT = Buffer.from([0x1b, 0x40]);
@@ -20,6 +21,7 @@ const GS_SIZE_NORMAL = Buffer.from([0x1d, 0x21, 0x00]);
 const GS_SIZE_LARGE = Buffer.from([0x1d, 0x21, 0x11]);
 const GS_CUT_PARTIAL = Buffer.from([0x1d, 0x56, 0x42, 0x00]);
 const ESC_CASH_DRAWER_KICK = Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa]);
+const ESC_BEEP = Buffer.from([0x1b, 0x42, 0x03, 0x02]);
 
 export function getLineWidth(paperWidth: ReceiptPaperWidthEscPos): number {
   return paperWidth === 58 ? 32 : 48;
@@ -234,6 +236,9 @@ export function toEscPos(doc: ReceiptDocument, options: EscPosRenderOptions): Bu
   }
 
   chunks.push(Buffer.from('\n\n\n', 'ascii'));
+  if (options.beep) {
+    chunks.push(ESC_BEEP);
+  }
   chunks.push(GS_CUT_PARTIAL);
 
   if (options.openCashDrawer) {

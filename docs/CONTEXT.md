@@ -32,3 +32,10 @@ Rules that never change:
 25. Voids, discounts above the outlet limit, and bill cancellation need a manager approval recorded with who approved it.
 26. Outlets have a GST scheme: REGULAR (tax invoice with CGST/SGST), COMPOSITION or UNREGISTERED (Bill of Supply, no tax charged).
 27. Concurrent edits to the same order use optimistic locking (a version column). A stale update returns 409.
+
+## Kitchen rules (added in Stage 4)
+30. Each outlet has kitchen stations. A menu category routes to one station; an item may override its category; anything unrouted goes to the outlet's default station. Routing lives in the kitchen module, not in the menu tables.
+31. Only order items that have not been sent yet go into a new KOT, as one KOT per station. Every KOT has a number per outlet and business day.
+32. After an item has been sent to the kitchen, it is never edited in place. More quantity creates a new KOT for the extra; less quantity or removal creates a cancellation KOT and needs manager approval (approval action VOID_ITEM).
+33. Kitchen status moves forward only: NEW -> PREPARING -> READY -> SERVED. Recall (READY back to PREPARING) is allowed and audit-logged.
+34. The kitchen screen and POS must recover from a lost connection by re-fetching active KOTs; real-time events are a speed-up, never the only source of truth.

@@ -145,7 +145,7 @@ describe('Kitchen Stations, Routing & KOT Creation Integration Tests', () => {
       data: { tenantId, name: 'Beverages', sortOrder: 2 },
     });
     const dineInCh = await ownerPrisma.salesChannel.create({
-      data: { tenantId, code: `DI_${randomInt(100, 999)}`, name: 'Dine-in' },
+      data: { tenantId, code: `DI_${randomUUID().slice(0, 8)}`, name: 'Dine-in' },
     });
     const onlineCh =
       (await ownerPrisma.salesChannel.findFirst({

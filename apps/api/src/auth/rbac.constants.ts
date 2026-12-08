@@ -6,6 +6,7 @@ export const GLOBAL_PERMISSIONS = [
   { code: 'kitchen.update', description: 'Update kitchen order status' },
   { code: 'menu.edit', description: 'Create and edit menu items' },
   { code: 'item.toggle', description: 'Toggle menu item availability per outlet' },
+  { code: 'stock.view', description: 'View inventory and stock balances' },
   { code: 'stock.manage', description: 'Manage inventory and stock' },
   { code: 'cost.view', description: 'View ingredient and recipe costs' },
   { code: 'report.view', description: 'View sales and operations reports' },
@@ -27,5 +28,5 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<string, readonly PermissionCode[]> 
   Cashier: ['order.create', 'payment.collect', 'item.toggle', 'discount.apply'],
   Waiter: ['order.create'],
   Kitchen: ['kitchen.update', 'item.toggle'],
-  Store: ['stock.manage'],
+  Store: ['stock.manage', 'stock.view'],
 };

@@ -39,3 +39,12 @@ Rules that never change:
 32. After an item has been sent to the kitchen, it is never edited in place. More quantity creates a new KOT for the extra; less quantity or removal creates a cancellation KOT and needs manager approval (approval action VOID_ITEM).
 33. Kitchen status moves forward only: NEW -> PREPARING -> READY -> SERVED. Recall (READY back to PREPARING) is allowed and audit-logged.
 34. The kitchen screen and POS must recover from a lost connection by re-fetching active KOTs; real-time events are a speed-up, never the only source of truth.
+
+## Day close, reports and inventory rules (added in Stage 5)
+40. Reports use business date (the outlet's business day, which starts at businessDayStartHour IST), never the UTC calendar date.
+41. Sales reports count issued invoices only; cancelled invoices and credit notes reduce the figures in the period the credit note was issued. Every report states its period, outlet and generated time.
+42. Stock is a ledger: every change is a stock_movement row. stock_balance is a cache updated in the same transaction and must always equal the sum of movements.
+43. Inventory quantities are NUMERIC(14,3) in the ingredient's base unit (g, ml or pc) and are calculated with a decimal library, never JavaScript numbers. Unit costs are NUMERIC paise with 4 decimals; values shown or stored as money are rounded to whole paise.
+44. Stock cost uses the weighted average cost per outlet, recalculated on every purchase.
+45. Sales deduct stock when an invoice is issued, through an outbox event processed by a background job, idempotent per invoice. Billing never waits for or fails because of inventory. Credit notes reverse the deduction.
+46. A business day can be closed once per outlet; a closed day is read-only. Reopening needs the Owner and is audit-logged.

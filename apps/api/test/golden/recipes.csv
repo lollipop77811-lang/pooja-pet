@@ -1,0 +1,11 @@
+item,variant_or_addon,ingredient,qty_base,wastage_bp
+Paneer Tikka,Half,Paneer,100,0
+Paneer Tikka,Half,Oil,10,0
+Paneer Tikka,Half,Onion,30,0
+Paneer Tikka,Full,Paneer,200,0
+Paneer Tikka,Full,Oil,20,0
+Paneer Tikka,Full,Onion,60,0
+Paneer Curry,STD,Paneer,150,0
+Paneer Curry,STD,Oil,20,0
+Paneer Curry,STD,Onion,50,0
+Extra Cheese,ADDON,Paneer,30,0

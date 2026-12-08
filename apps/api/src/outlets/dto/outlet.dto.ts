@@ -112,6 +112,20 @@ export class OutletSettingsDto {
   @Min(1)
   @Max(240)
   kdsLateMinutes?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  requireDayOpen?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  payOutApprovalThresholdPaise?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  cashDifferenceThresholdPaise?: number;
 }
 
 export const DEFAULT_OUTLET_SETTINGS: Required<
@@ -126,6 +140,9 @@ export const DEFAULT_OUTLET_SETTINGS: Required<
     | 'autoSendOnlineOrders'
     | 'kdsWarnMinutes'
     | 'kdsLateMinutes'
+    | 'requireDayOpen'
+    | 'payOutApprovalThresholdPaise'
+    | 'cashDifferenceThresholdPaise'
   >
 > & {
   serviceCharge: { enabled: boolean; rateBp: number; taxRateBp: number };
@@ -140,6 +157,9 @@ export const DEFAULT_OUTLET_SETTINGS: Required<
   autoSendOnlineOrders: true,
   kdsWarnMinutes: 10,
   kdsLateMinutes: 20,
+  requireDayOpen: false,
+  payOutApprovalThresholdPaise: 100_000,
+  cashDifferenceThresholdPaise: 10_000,
 };
 
 export class CreateOutletDto {

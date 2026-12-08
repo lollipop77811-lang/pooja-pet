@@ -1,4 +1,5 @@
 import type {
+  CurrentDaySessionResponse,
   MeResponse,
   OutletSummary,
   PosMenuResponse,
@@ -8,6 +9,7 @@ import type {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ConnectionState } from '../data-access/http.ts';
 import {
+  fetchCurrentDaySession,
   fetchMenuVersion,
   fetchPosMenu,
   loadPosMenuWithCache,
@@ -18,12 +20,21 @@ import {
   type PrintFailedRealtimePayload,
 } from '../data-access/realtime-client.ts';
 import { BillingScreen } from './BillingScreen.tsx';
+import { DayCloseScreen } from './DayCloseScreen.tsx';
+import { DayOpenModal } from './DayOpenModal.tsx';
 import { KitchenScreen } from './KitchenScreen.tsx';
 import { OrderScreen } from './OrderScreen.tsx';
 import { RunningOrdersView } from './RunningOrdersView.tsx';
 import { TableView } from './TableView.tsx';
 
-type PosTab = 'orders' | 'tables' | 'running' | 'billing' | 'kitchen' | 'availability';
+type PosTab =
+  | 'orders'
+  | 'tables'
+  | 'running'
+  | 'billing'
+  | 'kitchen'
+  | 'day-close'
+  | 'availability';
 
 interface PosWorkspaceProps {
   me: MeResponse;
@@ -63,6 +74,9 @@ export function PosWorkspace({
     if (perms.has('kitchen.update')) {
       tabs.push({ id: 'kitchen', label: 'Kitchen' });
     }
+    if (perms.has('payment.collect') || perms.has('report.view')) {
+      tabs.push({ id: 'day-close', label: 'Day / Cash' });
+    }
     if (perms.has('item.toggle')) {
       tabs.push({ id: 'availability', label: 'Item Stock' });
     }
@@ -80,10 +94,26 @@ export function PosWorkspace({
   const [draftTable, setDraftTable] = useState<{ tableId: string; guests: number } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [printFailures, setPrintFailures] = useState<PrintFailedRealtimePayload[]>([]);
+  const [daySession, setDaySession] = useState<CurrentDaySessionResponse | null>(null);
+  const [openDayModalRequested, setOpenDayModalRequested] = useState(false);
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
   }, []);
+
+  const refreshDaySession = useCallback(async () => {
+    if (!perms.has('payment.collect') && !perms.has('report.view')) return;
+    try {
+      const res = await fetchCurrentDaySession(outlet.id);
+      setDaySession(res);
+    } catch {
+      // Ignore transient errors
+    }
+  }, [outlet.id, perms]);
+
+  useEffect(() => {
+    void refreshDaySession();
+  }, [refreshDaySession]);
 
   useEffect(() => {
     const playReadySound = () => {
@@ -233,6 +263,28 @@ export function PosWorkspace({
           You are offline — new orders are blocked until connection returns (offline ordering arrives in Stage 7).
         </div>
       )}
+
+      {daySession &&
+        daySession.status === 'NOT_OPENED' &&
+        !daySession.requireDayOpen &&
+        perms.has('payment.collect') && (
+          <div
+            data-testid="open-day-banner"
+            className="bg-amber-950/90 border-b border-amber-700 px-4 py-2.5 flex items-center justify-between gap-3 text-sm text-amber-100"
+          >
+            <span>
+              Business day <span className="font-mono font-bold">{daySession.businessDate}</span> is
+              not opened yet.
+            </span>
+            <button
+              type="button"
+              onClick={() => setOpenDayModalRequested(true)}
+              className="h-9 px-4 rounded-lg bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs cursor-pointer"
+            >
+              Open day
+            </button>
+          </div>
+        )}
 
       {menuBanner && (
         <div className="bg-emerald-950 border-b border-emerald-800 px-4 py-2.5 flex items-center justify-between text-sm text-emerald-200">
@@ -413,6 +465,21 @@ export function PosWorkspace({
           />
         )}
 
+        {activeTab === 'day-close' && daySession && (
+          <DayCloseScreen
+            me={me}
+            outlet={outlet}
+            daySession={daySession}
+            onRefreshDaySession={refreshDaySession}
+            onOpenDayClick={() => setOpenDayModalRequested(true)}
+            onSettleOrder={(ord) => {
+              setActiveOrder(ord);
+              setActiveTab('billing');
+            }}
+            onToast={showToast}
+          />
+        )}
+
         {activeTab === 'availability' && (
           <div className="rounded-2xl bg-slate-900 border border-slate-800 p-6">
             <h2 className="text-lg font-bold text-white">Outlet Item Availability</h2>
@@ -422,6 +489,24 @@ export function PosWorkspace({
           </div>
         )}
       </main>
+
+      {daySession &&
+        daySession.status === 'NOT_OPENED' &&
+        perms.has('payment.collect') &&
+        (Boolean(daySession.requireDayOpen) || openDayModalRequested) && (
+          <DayOpenModal
+            outletId={outlet.id}
+            outletName={outlet.name}
+            businessDate={daySession.businessDate}
+            blocking={Boolean(daySession.requireDayOpen)}
+            onOpened={() => {
+              setOpenDayModalRequested(false);
+              void refreshDaySession();
+              showToast('Business day opened');
+            }}
+            onDismiss={() => setOpenDayModalRequested(false)}
+          />
+        )}
     </div>
   );
 }

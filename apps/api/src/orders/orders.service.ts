@@ -27,6 +27,10 @@ import {
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator.js';
+import {
+  enqueueInventoryOutboxEvent,
+  INVENTORY_OUTBOX_EVENT_TYPES,
+} from '../inventory/stock-outbox.helper.js';
 import { computeFinancialYear, InvoicesService } from '../invoices/invoices.service.js';
 import { KitchenService } from '../kitchen/kitchen.service.js';
 import {
@@ -90,6 +94,7 @@ interface ParsedOutletSettings {
   serviceCharge: { enabled: boolean; rateBp: number; taxRateBp: number };
   kotMode: OutletKotMode;
   autoSendOnlineOrders: boolean;
+  requireDayOpen: boolean;
 }
 
 export function computeBusinessDate(now: Date, businessDayStartHour: number): string {
@@ -165,6 +170,21 @@ export class OrdersService {
         await this.assertTableAvailable(tx, user.tenantId, outlet.id, dto.tableId);
       }
 
+      const businessDate = computeBusinessDate(new Date(), outletSettings.businessDayStartHour);
+      if (outletSettings.requireDayOpen) {
+        const daySession = await tx.daySession.findUnique({
+          where: {
+            outletId_businessDate: { outletId: outlet.id, businessDate },
+          },
+          select: { status: true },
+        });
+        if (!daySession || daySession.status !== 'OPEN') {
+          throw new BadRequestException(
+            `Business day ${businessDate} must be open before creating orders`,
+          );
+        }
+      }
+
       const preparedItems = await this.prepareOrderItems(
         tx,
         user.tenantId,
@@ -173,7 +193,6 @@ export class OrdersService {
         dto.items,
       );
 
-      const businessDate = computeBusinessDate(new Date(), outletSettings.businessDayStartHour);
       const orderNumber = await this.allocateOrderNumber(
         tx,
         user.tenantId,
@@ -205,6 +224,8 @@ export class OrdersService {
           createdBy: user.userId,
           items: {
             create: preparedItems.map((item, index) => ({
+              outletId: outlet.id,
+              businessDate,
               clientId: item.clientId,
               menuItemId: item.menuItemId,
               variantId: item.variantId,
@@ -291,7 +312,9 @@ export class OrdersService {
       await tx.orderItem.createMany({
         data: preparedItems.map((item, idx) => ({
           tenantId: user.tenantId,
+          outletId: order.outletId,
           orderId: order.id,
+          businessDate: order.businessDate,
           clientId: item.clientId,
           menuItemId: item.menuItemId,
           variantId: item.variantId,
@@ -1088,6 +1111,7 @@ export class OrdersService {
         tenantId: user.tenantId,
         outletId: outlet.id,
         orderId: order.id,
+        businessDate: order.businessDate,
         documentType,
         series: prefix,
         financialYear,
@@ -1105,6 +1129,12 @@ export class OrdersService {
         totals: totalsJson,
         version: { increment: 1 },
       },
+    });
+
+    await enqueueInventoryOutboxEvent(tx, {
+      tenantId: user.tenantId,
+      type: INVENTORY_OUTBOX_EVENT_TYPES.INVOICE_ISSUED,
+      payload: { invoiceId: invoice.id },
     });
 
     await this.auditService.record({
@@ -1134,6 +1164,21 @@ export class OrdersService {
     payments: CreatePaymentDto[],
     ip: string,
   ): Promise<void> {
+    const daySession = await tx.daySession.findUnique({
+      where: {
+        outletId_businessDate: {
+          outletId: order.outletId,
+          businessDate: order.businessDate,
+        },
+      },
+      select: { status: true },
+    });
+    if (daySession && daySession.status === 'CLOSED') {
+      throw new ConflictException(
+        `Business day ${order.businessDate} is closed; payments are not allowed`,
+      );
+    }
+
     const grandTotalPaise = this.extractGrandTotalPaise(order.totals);
     let totalPaid = order.payments
       .filter((p) => p.status === 'COMPLETED')
@@ -1160,7 +1205,9 @@ export class OrdersService {
       const createdPayment = await tx.payment.create({
         data: {
           tenantId: user.tenantId,
+          outletId: order.outletId,
           orderId: order.id,
+          businessDate: order.businessDate,
           clientId: p.clientId,
           method: p.method,
           amountPaise: p.amountPaise,
@@ -1664,6 +1711,10 @@ export class OrdersService {
         typeof obj.autoSendOnlineOrders === 'boolean'
           ? obj.autoSendOnlineOrders
           : DEFAULT_OUTLET_SETTINGS.autoSendOnlineOrders,
+      requireDayOpen:
+        typeof obj.requireDayOpen === 'boolean'
+          ? obj.requireDayOpen
+          : DEFAULT_OUTLET_SETTINGS.requireDayOpen,
     };
   }
 

@@ -137,7 +137,7 @@ export class ApprovalsService {
           tenantId: user.tenantId,
           outletId: dto.outletId,
           action: dto.action,
-          orderId: dto.orderId,
+          orderId: dto.orderId ?? null,
           approvedBy: approver.id,
           requestedBy: user.userId,
           expiresAt,
@@ -153,7 +153,7 @@ export class ApprovalsService {
         entityId: approval.id,
         metadata: {
           outletId: dto.outletId,
-          orderId: dto.orderId,
+          orderId: dto.orderId ?? null,
           approvalAction: dto.action,
           requestedBy: user.userId,
           approvedBy: approver.id,
@@ -174,7 +174,7 @@ export class ApprovalsService {
     params: {
       tenantId: string;
       outletId: string;
-      orderId: string;
+      orderId?: string;
       action: ApprovalAction;
       approvalId: string;
     },
@@ -189,7 +189,10 @@ export class ApprovalsService {
     if (!approval) {
       throw new ForbiddenException('Approval not found');
     }
-    if (approval.outletId !== params.outletId || approval.orderId !== params.orderId) {
+    if (
+      approval.outletId !== params.outletId ||
+      (params.orderId !== undefined && approval.orderId !== params.orderId)
+    ) {
       throw new ForbiddenException('Approval is not valid for this order or outlet');
     }
     if (approval.action !== params.action) {
@@ -234,6 +237,16 @@ export class ApprovalsService {
       case ApprovalAction.REPRINT:
         if (!permissions.includes('bill.void') && roleName !== 'Manager' && roleName !== 'Owner') {
           throw new ForbiddenException('Approver lacks permission for reprint approval');
+        }
+        return;
+      case ApprovalAction.PAY_OUT:
+        if (
+          !permissions.includes('payment.collect') ||
+          (roleName !== 'Manager' && roleName !== 'Owner')
+        ) {
+          throw new ForbiddenException(
+            'Pay-out approval requires payment.collect permission and Manager or Owner role',
+          );
         }
         return;
       default:

@@ -1,4 +1,5 @@
 export { buildReceiptDocument } from './builder.js';
+export { buildDayCloseDocument } from './day-close-builder.js';
 export { buildKotDocument } from './kot-builder.js';
 export {
   type EscPosRenderOptions,
@@ -25,6 +26,7 @@ export type {
   ReceiptBlock,
   ReceiptColumnCell,
   ReceiptColumnsBlock,
+  ReceiptDayCloseInput,
   ReceiptDocument,
   ReceiptInvoiceInput,
   ReceiptItemInput,

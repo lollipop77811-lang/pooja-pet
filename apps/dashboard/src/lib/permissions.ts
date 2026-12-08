@@ -1,11 +1,19 @@
 export type SidebarItemId =
   | "dashboard"
+  | "reports"
   | "billing"
   | "menu"
   | "menu-addons"
   | "menu-availability"
   | "menu-import"
   | "menu-settings"
+  | "inventory-stock"
+  | "inventory-ingredients"
+  | "inventory-purchases"
+  | "inventory-wastage"
+  | "inventory-adjustments"
+  | "inventory-counts"
+  | "inventory-recipes"
   | "outlets"
   | "staff"
   | "settings"
@@ -24,6 +32,12 @@ export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
     label: "Dashboard",
     href: "/app",
     requiredAnyPermissions: [],
+  },
+  {
+    id: "reports",
+    label: "Reports",
+    href: "/app/reports",
+    requiredAnyPermissions: ["report.view"],
   },
   {
     id: "billing",
@@ -60,6 +74,48 @@ export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
     label: "Menu settings",
     href: "/app/menu/settings",
     requiredAnyPermissions: ["menu.edit"],
+  },
+  {
+    id: "inventory-stock",
+    label: "Stock",
+    href: "/app/inventory/stock",
+    requiredAnyPermissions: ["stock.view", "stock.manage"],
+  },
+  {
+    id: "inventory-ingredients",
+    label: "Ingredients",
+    href: "/app/inventory/ingredients",
+    requiredAnyPermissions: ["stock.view", "stock.manage"],
+  },
+  {
+    id: "inventory-purchases",
+    label: "Purchases",
+    href: "/app/inventory/purchases",
+    requiredAnyPermissions: ["stock.view", "stock.manage"],
+  },
+  {
+    id: "inventory-wastage",
+    label: "Wastage",
+    href: "/app/inventory/wastage",
+    requiredAnyPermissions: ["stock.view", "stock.manage"],
+  },
+  {
+    id: "inventory-adjustments",
+    label: "Adjustments",
+    href: "/app/inventory/adjustments",
+    requiredAnyPermissions: ["stock.manage"],
+  },
+  {
+    id: "inventory-counts",
+    label: "Stock counts",
+    href: "/app/inventory/counts",
+    requiredAnyPermissions: ["stock.view", "stock.manage"],
+  },
+  {
+    id: "inventory-recipes",
+    label: "Recipes",
+    href: "/app/inventory/recipes",
+    requiredAnyPermissions: ["menu.edit", "stock.manage"],
   },
   {
     id: "outlets",
@@ -105,3 +161,25 @@ export function getVisibleNavItems(
     hasAnyPermission(userPermissions, item.requiredAnyPermissions)
   );
 }
+
+/**
+ * Extension slots for the /app Home alerts panel.
+ * Group 5 (Inventory) will register low-stock alert providers here.
+ */
+export interface HomeAlertSlotConfig {
+  id: string;
+  title: string;
+  href: string;
+  requiredAnyPermissions: readonly string[];
+  placeholderMessage: string;
+}
+
+export const HOME_ALERT_SLOTS: readonly HomeAlertSlotConfig[] = [
+  {
+    id: "low-stock",
+    title: "Inventory alerts",
+    href: "/app/inventory/stock",
+    requiredAnyPermissions: ["stock.view", "stock.manage", "report.view"],
+    placeholderMessage: "No low-stock or failed stock events.",
+  },
+] as const;

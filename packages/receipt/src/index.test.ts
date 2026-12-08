@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildDayCloseDocument,
   buildKotDocument,
   buildReceiptDocument,
   getLineWidth,
@@ -240,5 +241,62 @@ describe('packages/receipt', () => {
     expect(reprint58).toMatchSnapshot();
     expect(reprint80).toMatchSnapshot();
     expect(reprint80).toContain('REPRINT #2');
+  });
+
+  it('builds Day Close (Z-Report) document for ESC/POS and HTML without customer details', () => {
+    const doc = buildDayCloseDocument({
+      outletName: 'Koramangala Kitchen',
+      outletCode: 'KOR001',
+      businessDate: '2026-12-07',
+      openedByName: 'Cashier One',
+      openedAt: '2026-12-07T04:30:00.000Z',
+      closedByName: 'Manager One',
+      closedAt: '2026-12-07T17:30:00.000Z',
+      billsCount: 12,
+      grossPaise: 240_000,
+      discountsPaise: 10_000,
+      netPaise: 230_000,
+      taxPaise: 11_500,
+      serviceChargePaise: 0,
+      roundOffPaise: 0,
+      grandTotalPaise: 241_500,
+      paymentMethodTotals: { CASH: 100_000, UPI: 141_500 },
+      cancellationsCount: 1,
+      creditNotesCount: 1,
+      creditNotesPaise: 20_000,
+      voidsCount: 2,
+      voidsPaise: 15_000,
+      firstInvoiceNumber: 'KOR/26-27/000001',
+      lastInvoiceNumber: 'KOR/26-27/000012',
+      openingCashPaise: 50_000,
+      cashSalesPaise: 100_000,
+      cashRefundsPaise: 20_000,
+      payInsPaise: 10_000,
+      payOutsPaise: 30_000,
+      expectedCashPaise: 110_000,
+      countedCashPaise: 105_000,
+      differencePaise: -5_000,
+      differenceReason: 'Petty cash shortage',
+    });
+
+    const escPosText = renderEscPosText(doc, { paperWidth: 80 });
+    expect(escPosText).toContain('DAY CLOSE REPORT');
+    expect(escPosText).toContain('(Z-REPORT)');
+    expect(escPosText).toContain('2026-12-07');
+    expect(escPosText).toContain('Cashier One');
+    expect(escPosText).toContain('Manager One');
+    expect(escPosText).toContain('-Rs.50.00');
+    expect(escPosText).toContain('Petty cash shortage');
+
+    const escBuf = toEscPos(doc, { paperWidth: 80 });
+    expect(escBuf.length).toBeGreaterThan(100);
+
+    const html = toHtml(doc, { paperWidth: 80 });
+    expect(html).toContain('DAY CLOSE REPORT (Z-REPORT)');
+    expect(html).toContain('Koramangala Kitchen');
+    expect(html).toContain('-₹50.00');
+    expect(html).toContain('Cashier One');
+    expect(html).toContain('Manager One');
+    expect(html).not.toContain('Customer');
   });
 });

@@ -130,6 +130,19 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
   }
 
   async function cleanupTenant(owner: PrismaMigrateService, tenantId: string) {
+    await owner.outboxEvent.deleteMany({ where: { tenantId } });
+    await owner.stockCountLine.deleteMany({ where: { tenantId } });
+    await owner.stockCount.deleteMany({ where: { tenantId } });
+    await owner.recipeLine.deleteMany({ where: { tenantId } });
+    await owner.recipe.deleteMany({ where: { tenantId } });
+    await owner.stockBalance.deleteMany({ where: { tenantId } });
+    await owner.stockMovement.deleteMany({ where: { tenantId } });
+    await owner.purchaseLine.deleteMany({ where: { tenantId } });
+    await owner.purchase.deleteMany({ where: { tenantId } });
+    await owner.supplier.deleteMany({ where: { tenantId } });
+    await owner.ingredientOutlet.deleteMany({ where: { tenantId } });
+    await owner.ingredientUnit.deleteMany({ where: { tenantId } });
+    await owner.ingredient.deleteMany({ where: { tenantId } });
     await owner.printJob.deleteMany({ where: { tenantId } });
     await owner.printDevice.deleteMany({ where: { tenantId } });
     await owner.printer.deleteMany({ where: { tenantId } });
@@ -375,11 +388,16 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
         'app_user',
         'approval',
         'audit_log',
+        'cash_movement',
         'channel_price',
         'credit_note',
+        'day_session',
         'dining_area',
         'dining_table',
         'import_job',
+        'ingredient',
+        'ingredient_outlet',
+        'ingredient_unit',
         'invoice',
         'invoice_sequence',
         'item_addon_group',
@@ -392,17 +410,27 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
         'menu_item',
         'order_item',
         'order_sequence',
+        'outbox_event',
         'outlet',
         'payment',
         'pos_order',
         'print_device',
         'print_job',
         'printer',
+        'purchase',
+        'purchase_line',
+        'recipe',
+        'recipe_line',
         'refresh_token',
         'role',
         'sales_channel',
         'station_printer',
         'station_route',
+        'stock_balance',
+        'stock_count',
+        'stock_count_line',
+        'stock_movement',
+        'supplier',
         'tax_rule',
         'tenant',
         'user_outlet',
@@ -721,7 +749,9 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
         data: {
           id: orderItemId,
           tenantId: t.tenantId,
+          outletId: t.outletId,
           orderId,
+          businessDate: '2026-12-02',
           clientId: randomUUID(),
           menuItemId,
           variantId,
@@ -737,7 +767,9 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
         data: {
           id: paymentId,
           tenantId: t.tenantId,
+          outletId: t.outletId,
           orderId,
+          businessDate: '2026-12-02',
           clientId: randomUUID(),
           method: 'CASH',
           amountPaise: 26250,
@@ -752,6 +784,7 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
           tenantId: t.tenantId,
           outletId: t.outletId,
           orderId,
+          businessDate: '2026-12-02',
           documentType: 'TAX_INVOICE',
           series: 'INV',
           financialYear: '2026-27',
@@ -777,6 +810,7 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
           tenantId: t.tenantId,
           outletId: t.outletId,
           invoiceId,
+          businessDate: '2026-12-02',
           number: `CN26-${suffix}01`,
           financialYear: '2026-27',
           reason: 'Customer cancellation',
@@ -1144,6 +1178,234 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
               kind: 'NEW',
               status: 'NEW',
               createdBy: tenantA.userId,
+            },
+          }),
+        ).rejects.toThrow();
+      });
+    });
+
+    describe('Inventory Tables Isolation & Composite FKs', () => {
+      interface InvFixture {
+        ingredientId: string;
+        unitId: string;
+        supplierId: string;
+        purchaseId: string;
+        recipeId: string;
+        stockCountId: string;
+        outboxId: string;
+      }
+
+      let invA: InvFixture;
+      let invB: InvFixture;
+
+      async function seedInventoryFixture(
+        t: TenantFixture,
+        suffix: string,
+      ): Promise<InvFixture> {
+        const category = await ownerPrisma.menuCategory.create({
+          data: { tenantId: t.tenantId, name: `CatInv ${suffix}`, sortOrder: 1 },
+        });
+        const taxRule = await ownerPrisma.taxRule.create({
+          data: { tenantId: t.tenantId, name: `GSTInv ${suffix}`, rateBp: 500 },
+        });
+        const item = await ownerPrisma.menuItem.create({
+          data: {
+            tenantId: t.tenantId,
+            categoryId: category.id,
+            name: `ItemInv ${suffix}`,
+            foodType: 'VEG',
+            taxRuleId: taxRule.id,
+          },
+        });
+        const variant = await ownerPrisma.variant.create({
+          data: { tenantId: t.tenantId, itemId: item.id, name: 'Regular', pricePaise: 10_000 },
+        });
+
+        const ingredient = await ownerPrisma.ingredient.create({
+          data: {
+            tenantId: t.tenantId,
+            name: `Flour ${suffix}`,
+            baseUnit: 'G',
+            category: 'Dry',
+          },
+        });
+        const unit = await ownerPrisma.ingredientUnit.create({
+          data: {
+            tenantId: t.tenantId,
+            ingredientId: ingredient.id,
+            name: 'kg',
+            factor: '1000.000',
+          },
+        });
+        await ownerPrisma.ingredientOutlet.create({
+          data: {
+            tenantId: t.tenantId,
+            ingredientId: ingredient.id,
+            outletId: t.outletId,
+            reorderLevel: '500.000',
+          },
+        });
+        const supplier = await ownerPrisma.supplier.create({
+          data: { tenantId: t.tenantId, name: `Supplier ${suffix}` },
+        });
+        const purchase = await ownerPrisma.purchase.create({
+          data: {
+            tenantId: t.tenantId,
+            outletId: t.outletId,
+            supplierId: supplier.id,
+            invoiceNo: `PINV-${suffix}`,
+            invoiceDate: '2026-12-07',
+            businessDate: '2026-12-07',
+            status: 'POSTED',
+            totalPaise: 5000,
+            createdBy: t.userId,
+          },
+        });
+        await ownerPrisma.purchaseLine.create({
+          data: {
+            tenantId: t.tenantId,
+            purchaseId: purchase.id,
+            ingredientId: ingredient.id,
+            unitId: unit.id,
+            qty: '1.000',
+            qtyBase: '1000.000',
+            unitPricePaise: 5000,
+            lineTotalPaise: 5000,
+          },
+        });
+        await ownerPrisma.stockMovement.create({
+          data: {
+            tenantId: t.tenantId,
+            outletId: t.outletId,
+            ingredientId: ingredient.id,
+            type: 'PURCHASE',
+            qtyBase: '1000.000',
+            unitCostPaise: '5.0000',
+            valuePaise: 5000,
+            referenceType: 'PURCHASE',
+            referenceId: purchase.id,
+            businessDate: '2026-12-07',
+            createdBy: t.userId,
+          },
+        });
+        await ownerPrisma.stockBalance.create({
+          data: {
+            tenantId: t.tenantId,
+            outletId: t.outletId,
+            ingredientId: ingredient.id,
+            qtyBase: '1000.000',
+            avgCostPaise: '5.0000',
+            valuePaise: 5000,
+          },
+        });
+        const recipe = await ownerPrisma.recipe.create({
+          data: {
+            tenantId: t.tenantId,
+            variantId: variant.id,
+            updatedBy: t.userId,
+          },
+        });
+        await ownerPrisma.recipeLine.create({
+          data: {
+            tenantId: t.tenantId,
+            recipeId: recipe.id,
+            ingredientId: ingredient.id,
+            qtyBase: '100.000',
+          },
+        });
+        const stockCount = await ownerPrisma.stockCount.create({
+          data: {
+            tenantId: t.tenantId,
+            outletId: t.outletId,
+            businessDate: '2026-12-07',
+            countedBy: t.userId,
+          },
+        });
+        await ownerPrisma.stockCountLine.create({
+          data: {
+            tenantId: t.tenantId,
+            stockCountId: stockCount.id,
+            ingredientId: ingredient.id,
+            systemQty: '1000.000',
+            countedQty: '950.000',
+            differenceQty: '-50.000',
+          },
+        });
+        const outbox = await ownerPrisma.outboxEvent.create({
+          data: {
+            tenantId: t.tenantId,
+            type: 'INVOICE_ISSUED',
+            payload: { ok: true },
+          },
+        });
+
+        return {
+          ingredientId: ingredient.id,
+          unitId: unit.id,
+          supplierId: supplier.id,
+          purchaseId: purchase.id,
+          recipeId: recipe.id,
+          stockCountId: stockCount.id,
+          outboxId: outbox.id,
+        };
+      }
+
+      beforeAll(async () => {
+        invA = await seedInventoryFixture(tenantA, 'IA');
+        invB = await seedInventoryFixture(tenantB, 'IB');
+      });
+
+      it('isolates all 13 inventory tables by tenant and denies reads without tenant context', async () => {
+        await appPrisma.withTenant(tenantA.tenantId, async (tx) => {
+          expect(await tx.ingredient.findMany()).toHaveLength(1);
+          expect(await tx.ingredientUnit.findMany()).toHaveLength(1);
+          expect(await tx.ingredientOutlet.findMany()).toHaveLength(1);
+          expect(await tx.supplier.findMany()).toHaveLength(1);
+          expect(await tx.purchase.findMany()).toHaveLength(1);
+          expect(await tx.purchaseLine.findMany()).toHaveLength(1);
+          expect(await tx.stockMovement.findMany()).toHaveLength(1);
+          expect(await tx.stockBalance.findMany()).toHaveLength(1);
+          expect(await tx.recipe.findMany()).toHaveLength(1);
+          expect(await tx.recipeLine.findMany()).toHaveLength(1);
+          expect(await tx.stockCount.findMany()).toHaveLength(1);
+          expect(await tx.stockCountLine.findMany()).toHaveLength(1);
+          expect(await tx.outboxEvent.findMany()).toHaveLength(1);
+        });
+
+        expect(await appPrisma.ingredient.findMany()).toHaveLength(0);
+        expect(await appPrisma.stockBalance.findMany()).toHaveLength(0);
+        expect(await appPrisma.outboxEvent.findMany()).toHaveLength(0);
+      });
+
+      it('blocks cross-tenant writes and composite FK references on inventory tables', async () => {
+        await expect(
+          appPrisma.withTenant(tenantA.tenantId, async (tx) => {
+            await tx.supplier.create({
+              data: { tenantId: tenantB.tenantId, name: 'Spoofed Supplier' },
+            });
+          }),
+        ).rejects.toThrow();
+
+        await appPrisma.withTenant(tenantA.tenantId, async (tx) => {
+          const updated = await tx.ingredient.updateMany({
+            where: { id: invB.ingredientId },
+            data: { name: 'Hacked' },
+          });
+          expect(updated.count).toBe(0);
+        });
+
+        // Cross-tenant composite FK fails even for ownerPrisma
+        await expect(
+          ownerPrisma.purchaseLine.create({
+            data: {
+              tenantId: tenantA.tenantId,
+              purchaseId: invA.purchaseId,
+              ingredientId: invB.ingredientId,
+              unitId: invA.unitId,
+              qty: '1.000',
+              qtyBase: '1000.000',
+              unitPricePaise: 1000,
+              lineTotalPaise: 1000,
             },
           }),
         ).rejects.toThrow();

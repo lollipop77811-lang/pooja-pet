@@ -16,8 +16,9 @@ export class CreateApprovalDto {
   @IsEnum(ApprovalAction)
   action: ApprovalAction;
 
+  @IsOptional()
   @IsUUID()
-  orderId: string;
+  orderId?: string;
 
   @IsString()
   @IsNotEmpty()

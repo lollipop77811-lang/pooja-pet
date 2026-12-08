@@ -51,6 +51,17 @@ enum ApprovalAction {
   CANCEL_BILL
   REFUND
   REPRINT
+  PAY_OUT
+}
+
+enum DaySessionStatus {
+  OPEN
+  CLOSED
+}
+
+enum CashMovementType {
+  PAY_IN
+  PAY_OUT
 }
 
 enum OrderItemKitchenStatus {
@@ -178,7 +189,9 @@ model PosOrder {
 model OrderItem {
   id             String          @id @default(uuid()) @db.Uuid
   tenantId       String          @map("tenant_id") @db.Uuid
+  outletId       String          @map("outlet_id") @db.Uuid
   orderId        String          @map("order_id") @db.Uuid
+  businessDate   String          @map("business_date")
   clientId       String          @map("client_id") @db.Uuid
   menuItemId     String          @map("menu_item_id") @db.Uuid
   variantId      String          @map("variant_id") @db.Uuid
@@ -202,6 +215,7 @@ model OrderItem {
   updatedAt      DateTime               @updatedAt @map("updated_at")
 
   tenant         Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet         Outlet                 @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Restrict)
   order          PosOrder               @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
   menuItem       MenuItem               @relation(fields: [tenantId, menuItemId], references: [tenantId, id], onDelete: Restrict)
   variant        Variant                @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Restrict)
@@ -213,6 +227,7 @@ model OrderItem {
   @@unique([tenantId, id])
   @@index([tenantId])
   @@index([tenantId, orderId])
+  @@index([tenantId, outletId, businessDate])
   @@map("order_item")
 }
 
@@ -220,7 +235,9 @@ model OrderItem {
 model Payment {
   id            String        @id @default(uuid()) @db.Uuid
   tenantId      String        @map("tenant_id") @db.Uuid
+  outletId      String        @map("outlet_id") @db.Uuid
   orderId       String        @map("order_id") @db.Uuid
+  businessDate  String        @map("business_date")
   clientId      String        @map("client_id") @db.Uuid
   method        PaymentMethod
   amountPaise   Int           @map("amount_paise")
@@ -233,12 +250,14 @@ model Payment {
   updatedAt     DateTime      @updatedAt @map("updated_at")
 
   tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet        Outlet        @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Restrict)
   order         PosOrder      @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
   receiver      AppUser       @relation("PaymentReceivedBy", fields: [tenantId, receivedBy], references: [tenantId, id], onDelete: Restrict)
 
   @@unique([tenantId, clientId])
   @@index([tenantId])
   @@index([tenantId, orderId])
+  @@index([tenantId, outletId, businessDate])
   @@map("payment")
 }
 
@@ -248,6 +267,7 @@ model Invoice {
   tenantId       String              @map("tenant_id") @db.Uuid
   outletId       String              @map("outlet_id") @db.Uuid
   orderId        String              @unique @map("order_id") @db.Uuid
+  businessDate   String              @map("business_date")
   documentType   InvoiceDocumentType @map("document_type")
   series         String
   financialYear  String              @map("financial_year")
@@ -270,6 +290,7 @@ model Invoice {
   @@unique([tenantId, id])
   @@index([tenantId])
   @@index([tenantId, outletId])
+  @@index([tenantId, outletId, businessDate])
   @@map("invoice")
 }
 
@@ -298,6 +319,7 @@ model CreditNote {
   tenantId      String        @map("tenant_id") @db.Uuid
   outletId      String        @map("outlet_id") @db.Uuid
   invoiceId     String        @map("invoice_id") @db.Uuid
+  businessDate  String        @map("business_date")
   number        String
   financialYear String        @map("financial_year")
   reason        String
@@ -318,6 +340,7 @@ model CreditNote {
   @@unique([outletId, number])
   @@index([tenantId])
   @@index([tenantId, invoiceId])
+  @@index([tenantId, outletId, businessDate])
   @@map("credit_note")
 }
 
@@ -518,4 +541,70 @@ model KotSequence {
   @@unique([outletId, businessDate])
   @@index([tenantId])
   @@map("kot_sequence")
+}
+
+// 40. day_session
+model DaySession {
+  id                String           @id @default(uuid()) @db.Uuid
+  tenantId          String           @map("tenant_id") @db.Uuid
+  outletId          String           @map("outlet_id") @db.Uuid
+  businessDate      String           @map("business_date")
+  status            DaySessionStatus @default(OPEN)
+  openedBy          String           @map("opened_by") @db.Uuid
+  openedAt          DateTime         @default(now()) @map("opened_at")
+  openingCashPaise  Int              @map("opening_cash_paise")
+  closedBy          String?          @map("closed_by") @db.Uuid
+  closedAt          DateTime?        @map("closed_at")
+  countedCashPaise  Int?             @map("counted_cash_paise")
+  denominations     Json?
+  expectedCashPaise Int?             @map("expected_cash_paise")
+  differencePaise   Int?             @map("difference_paise")
+  differenceReason  String?          @map("difference_reason")
+  summary           Json?
+  reopenedBy        String?          @map("reopened_by") @db.Uuid
+  reopenedAt        DateTime?        @map("reopened_at")
+  reopenReason      String?          @map("reopen_reason")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  tenant            Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet            Outlet           @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+  opener            AppUser          @relation("DaySessionOpenedBy", fields: [tenantId, openedBy], references: [tenantId, id], onDelete: Restrict)
+  closer            AppUser?         @relation("DaySessionClosedBy", fields: [tenantId, closedBy], references: [tenantId, id], onDelete: SetNull)
+  reopener          AppUser?         @relation("DaySessionReopenedBy", fields: [tenantId, reopenedBy], references: [tenantId, id], onDelete: SetNull)
+  cashMovements     CashMovement[]
+
+  @@unique([outletId, businessDate])
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId, businessDate])
+  @@map("day_session")
+}
+
+// 41. cash_movement
+model CashMovement {
+  id           String           @id @default(uuid()) @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  outletId     String           @map("outlet_id") @db.Uuid
+  daySessionId String           @map("day_session_id") @db.Uuid
+  type         CashMovementType
+  amountPaise  Int              @map("amount_paise")
+  reason       String
+  approvalId   String?          @map("approval_id") @db.Uuid
+  createdBy    String           @map("created_by") @db.Uuid
+  clientId     String           @map("client_id") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet       Outlet           @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+  daySession   DaySession       @relation(fields: [tenantId, daySessionId], references: [tenantId, id], onDelete: Cascade)
+  creator      AppUser          @relation("CashMovementCreatedBy", fields: [tenantId, createdBy], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, clientId])
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, daySessionId])
+  @@index([tenantId, outletId])
+  @@map("cash_movement")
 }

@@ -635,6 +635,8 @@ describe('Kitchen Stations, Routing & KOT Creation Integration Tests', () => {
           create: [
             {
               clientId: randomUUID(),
+              outletId: rest.outlet.id,
+              businessDate: '2099-01-02',
               menuItemId: rest.biryani.id,
               variantId: rest.biryani.variants[0].id,
               itemName: 'Veg Biryani',

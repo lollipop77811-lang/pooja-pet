@@ -120,7 +120,13 @@ export interface MeResponse {
 export type OrderStatus = 'OPEN' | 'HELD' | 'BILLED' | 'PAID' | 'CANCELLED';
 export type OrderType = 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY';
 export type AggregatorType = 'ZOMATO' | 'SWIGGY' | 'OTHER';
-export type ApprovalAction = 'VOID_ITEM' | 'DISCOUNT' | 'CANCEL_BILL' | 'REFUND' | 'REPRINT';
+export type ApprovalAction =
+  | 'VOID_ITEM'
+  | 'DISCOUNT'
+  | 'CANCEL_BILL'
+  | 'REFUND'
+  | 'REPRINT'
+  | 'PAY_OUT';
 
 export interface OrderItemInputPayload {
   clientId: string;
@@ -176,7 +182,7 @@ export interface UpdateOrderRequest {
 export interface CreateApprovalRequest {
   outletId: string;
   action: ApprovalAction;
-  orderId: string;
+  orderId?: string;
   username: string;
   pin: string;
   metadata?: Record<string, unknown>;
@@ -394,5 +400,105 @@ export interface SendKotRequest {
 
 export interface SendKotResponse {
   kots: KotFeedItem[];
+}
+
+export type DaySessionStatus = 'OPEN' | 'CLOSED';
+export type CashMovementType = 'PAY_IN' | 'PAY_OUT';
+
+export interface CashMovementSummary {
+  id: string;
+  tenantId: string;
+  outletId: string;
+  daySessionId: string;
+  type: CashMovementType;
+  amountPaise: number;
+  reason: string;
+  createdBy: string;
+  clientId: string;
+  createdAt: string;
+}
+
+export interface DayCloseSummarySnapshot {
+  businessDate: string;
+  outletId: string;
+  generatedAt: string;
+  billsCount: number;
+  grossPaise: number;
+  discountsPaise: number;
+  netPaise: number;
+  taxPaise: number;
+  serviceChargePaise: number;
+  roundOffPaise: number;
+  grandTotalPaise: number;
+  paymentMethodTotals: Record<string, number>;
+  cancellationsCount: number;
+  creditNotesCount: number;
+  creditNotesPaise: number;
+  voidsCount: number;
+  voidsPaise: number;
+  firstInvoiceNumber: string | null;
+  lastInvoiceNumber: string | null;
+}
+
+export interface DaySessionSummary {
+  id: string;
+  tenantId: string;
+  outletId: string;
+  businessDate: string;
+  status: DaySessionStatus;
+  openedBy: string;
+  openedAt: string;
+  openingCashPaise: number;
+  closedBy: string | null;
+  closedAt: string | null;
+  countedCashPaise: number | null;
+  denominations: Record<string, number> | null;
+  expectedCashPaise: number | null;
+  differencePaise: number | null;
+  differenceReason: string | null;
+  summary: DayCloseSummarySnapshot | null;
+  cashMovements?: CashMovementSummary[];
+}
+
+export interface CurrentDaySessionResponse {
+  businessDate: string;
+  outletId: string;
+  status: 'NOT_OPENED' | DaySessionStatus;
+  session: DaySessionSummary | null;
+  openingCashPaise: number;
+  cashSalesPaise: number;
+  cashRefundsPaise: number;
+  payInsPaise: number;
+  payOutsPaise: number;
+  expectedCashPaise: number;
+  requireDayOpen?: boolean;
+  payOutApprovalThresholdPaise?: number;
+  cashDifferenceThresholdPaise?: number;
+}
+
+export interface OpenDaySessionRequest {
+  outletId: string;
+  openingCashPaise: number;
+}
+
+export interface CreateCashMovementRequest {
+  clientId: string;
+  type: CashMovementType;
+  amountPaise: number;
+  reason: string;
+  approvalId?: string;
+}
+
+export interface CloseDaySessionRequest {
+  countedCashPaise: number;
+  denominations?: Record<string, number>;
+  differenceReason?: string;
+  carryForward?: boolean;
+}
+
+export interface PrintDayCloseResponse {
+  mode: 'AGENT' | 'BROWSER';
+  html: string;
+  jobId: string | null;
 }
 

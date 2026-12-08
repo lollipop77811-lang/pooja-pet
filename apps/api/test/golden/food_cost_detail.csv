@@ -1,0 +1,11 @@
+item,variant_or_addon,ingredient,qty_base,avg_cost_paise,line_cost_paise
+Paneer Tikka,Half,Paneer,100,32.3,3230
+Paneer Tikka,Half,Oil,10,15,150
+Paneer Tikka,Half,Onion,30,4,120
+Paneer Tikka,Full,Paneer,200,32.3,6460
+Paneer Tikka,Full,Oil,20,15,300
+Paneer Tikka,Full,Onion,60,4,240
+Paneer Curry,STD,Paneer,150,32.3,4845
+Paneer Curry,STD,Oil,20,15,300
+Paneer Curry,STD,Onion,50,4,200
+Extra Cheese,ADDON,Paneer,30,32.3,969

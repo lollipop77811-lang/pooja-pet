@@ -106,6 +106,42 @@ export interface BuildKotOptions {
   reprintCount?: number;
 }
 
+export interface ReceiptDayCloseInput {
+  outletName: string;
+  outletCode?: string | null;
+  businessDate: string;
+  openedByName: string;
+  openedAt: Date | string;
+  closedByName: string;
+  closedAt: Date | string;
+  generatedAt?: Date | string;
+  billsCount: number;
+  grossPaise: number;
+  discountsPaise: number;
+  netPaise: number;
+  taxPaise: number;
+  serviceChargePaise: number;
+  roundOffPaise: number;
+  grandTotalPaise: number;
+  paymentMethodTotals: Record<string, number>;
+  cancellationsCount: number;
+  creditNotesCount: number;
+  creditNotesPaise: number;
+  voidsCount: number;
+  voidsPaise: number;
+  firstInvoiceNumber?: string | null;
+  lastInvoiceNumber?: string | null;
+  openingCashPaise: number;
+  cashSalesPaise: number;
+  cashRefundsPaise: number;
+  payInsPaise: number;
+  payOutsPaise: number;
+  expectedCashPaise: number;
+  countedCashPaise: number;
+  differencePaise: number;
+  differenceReason?: string | null;
+}
+
 export interface ReceiptTextBlock {
   type: 'text';
   text: string;

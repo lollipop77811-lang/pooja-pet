@@ -86,6 +86,21 @@ model Tenant {
   kots                      Kot[]
   kotItems                  KotItem[]
   kotSequences              KotSequence[]
+  daySessions               DaySession[]
+  cashMovements             CashMovement[]
+  ingredients               Ingredient[]
+  ingredientUnits           IngredientUnit[]
+  ingredientOutlets         IngredientOutlet[]
+  suppliers                 Supplier[]
+  purchases                 Purchase[]
+  purchaseLines             PurchaseLine[]
+  stockMovements            StockMovement[]
+  stockBalances             StockBalance[]
+  recipes                   Recipe[]
+  recipeLines               RecipeLine[]
+  stockCounts               StockCount[]
+  stockCountLines           StockCountLine[]
+  outboxEvents              OutboxEvent[]
 
   @@map("tenant")
 }
@@ -128,6 +143,8 @@ model Outlet {
   diningAreas        DiningArea[]
   diningTables       DiningTable[]
   posOrders          PosOrder[]
+  orderItems         OrderItem[]
+  payments           Payment[]
   invoices           Invoice[]
   invoiceSequences   InvoiceSequence[]
   creditNotes        CreditNote[]
@@ -140,6 +157,13 @@ model Outlet {
   stationRoutes      StationRoute[]
   kots               Kot[]
   kotSequences       KotSequence[]
+  daySessions        DaySession[]
+  cashMovements      CashMovement[]
+  ingredientOutlets  IngredientOutlet[]
+  purchases          Purchase[]
+  stockMovements     StockMovement[]
+  stockBalances      StockBalance[]
+  stockCounts        StockCount[]
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -176,6 +200,16 @@ model AppUser {
   grantedApprovals    Approval[]     @relation("ApprovalApprovedBy")
   requestedApprovals  Approval[]     @relation("ApprovalRequestedBy")
   createdKots         Kot[]          @relation("KotCreatedBy")
+  openedDaySessions   DaySession[]   @relation("DaySessionOpenedBy")
+  closedDaySessions   DaySession[]   @relation("DaySessionClosedBy")
+  reopenedDaySessions DaySession[]   @relation("DaySessionReopenedBy")
+  createdCashMoves    CashMovement[] @relation("CashMovementCreatedBy")
+  createdPurchases    Purchase[]       @relation("PurchaseCreatedBy")
+  postedPurchases     Purchase[]       @relation("PurchasePostedBy")
+  createdStockMoves   StockMovement[]  @relation("StockMovementCreatedBy")
+  updatedRecipes      Recipe[]         @relation("RecipeUpdatedBy")
+  countedStockCounts  StockCount[]     @relation("StockCountCountedBy")
+  postedStockCounts   StockCount[]     @relation("StockCountPostedBy")
 
   @@unique([tenantId, username])
   @@unique([tenantId, id])
@@ -424,6 +458,7 @@ model Variant {
   item          MenuItem       @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade)
   channelPrices ChannelPrice[]
   orderItems    OrderItem[]
+  recipes       Recipe[]
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -485,7 +520,9 @@ model Addon {
 
   tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   group      AddonGroup @relation(fields: [tenantId, groupId], references: [tenantId, id], onDelete: Cascade)
+  recipes    Recipe[]
 
+  @@unique([tenantId, id])
   @@index([tenantId])
   @@index([tenantId, groupId])
   @@map("addon")

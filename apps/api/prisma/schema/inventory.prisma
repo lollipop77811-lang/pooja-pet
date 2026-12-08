@@ -1,0 +1,336 @@
+enum IngredientBaseUnit {
+  G
+  ML
+  PC
+}
+
+enum PurchaseStatus {
+  DRAFT
+  POSTED
+  CANCELLED
+}
+
+enum StockMovementType {
+  OPENING
+  PURCHASE
+  SALE
+  SALE_REVERSAL
+  WASTAGE
+  ADJUSTMENT
+  COUNT
+}
+
+enum StockCountStatus {
+  DRAFT
+  POSTED
+}
+
+enum OutboxEventStatus {
+  PENDING
+  DONE
+  FAILED
+}
+
+// 41. ingredient
+model Ingredient {
+  id         String             @id @default(uuid()) @db.Uuid
+  tenantId   String             @map("tenant_id") @db.Uuid
+  name       String
+  sku        String?
+  baseUnit   IngredientBaseUnit @map("base_unit")
+  category   String
+  isActive   Boolean            @default(true) @map("is_active")
+  archivedAt DateTime?          @map("archived_at")
+  createdAt  DateTime           @default(now()) @map("created_at")
+  updatedAt  DateTime           @updatedAt @map("updated_at")
+
+  tenant          Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  units           IngredientUnit[]
+  outletConfigs   IngredientOutlet[]
+  purchaseLines   PurchaseLine[]
+  stockMovements  StockMovement[]
+  stockBalances   StockBalance[]
+  recipeLines     RecipeLine[]
+  stockCountLines StockCountLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("ingredient")
+}
+
+// 42. ingredient_unit
+model IngredientUnit {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  ingredientId String   @map("ingredient_id") @db.Uuid
+  name         String
+  factor       Decimal  @db.Decimal(14, 3)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ingredient    Ingredient     @relation(fields: [tenantId, ingredientId], references: [tenantId, id], onDelete: Cascade)
+  purchaseLines PurchaseLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, ingredientId, name])
+  @@index([tenantId])
+  @@map("ingredient_unit")
+}
+
+// 43. ingredient_outlet
+model IngredientOutlet {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  ingredientId String   @map("ingredient_id") @db.Uuid
+  outletId     String   @map("outlet_id") @db.Uuid
+  reorderLevel Decimal  @default(0) @map("reorder_level") @db.Decimal(14, 3)
+  parLevel     Decimal? @map("par_level") @db.Decimal(14, 3)
+  isTracked    Boolean  @default(true) @map("is_tracked")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [tenantId, ingredientId], references: [tenantId, id], onDelete: Cascade)
+  outlet     Outlet     @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, outletId, ingredientId])
+  @@index([tenantId])
+  @@map("ingredient_outlet")
+}
+
+// 44. supplier
+model Supplier {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  name       String
+  phone      String?
+  gstin      String?
+  address    String?
+  archivedAt DateTime? @map("archived_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  purchases Purchase[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@map("supplier")
+}
+
+// 45. purchase
+model Purchase {
+  id                String         @id @default(uuid()) @db.Uuid
+  tenantId          String         @map("tenant_id") @db.Uuid
+  outletId          String         @map("outlet_id") @db.Uuid
+  supplierId        String         @map("supplier_id") @db.Uuid
+  invoiceNo         String         @map("invoice_no")
+  invoiceDate       String         @map("invoice_date")
+  businessDate      String         @map("business_date")
+  status            PurchaseStatus @default(DRAFT)
+  subtotalPaise     Int            @default(0) @map("subtotal_paise")
+  taxPaise          Int            @default(0) @map("tax_paise")
+  otherChargesPaise Int            @default(0) @map("other_charges_paise")
+  totalPaise        Int            @default(0) @map("total_paise")
+  notes             String?
+  createdBy         String         @map("created_by") @db.Uuid
+  postedBy          String?        @map("posted_by") @db.Uuid
+  postedAt          DateTime?      @map("posted_at")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  tenant   Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet   Outlet         @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Restrict)
+  supplier Supplier       @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict)
+  creator  AppUser        @relation("PurchaseCreatedBy", fields: [tenantId, createdBy], references: [tenantId, id], onDelete: Restrict)
+  poster   AppUser?       @relation("PurchasePostedBy", fields: [tenantId, postedBy], references: [tenantId, id], onDelete: SetNull)
+  lines    PurchaseLine[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId, businessDate])
+  @@map("purchase")
+}
+
+// 46. purchase_line
+model PurchaseLine {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  purchaseId     String   @map("purchase_id") @db.Uuid
+  ingredientId   String   @map("ingredient_id") @db.Uuid
+  unitId         String   @map("unit_id") @db.Uuid
+  qty            Decimal  @db.Decimal(14, 3)
+  qtyBase        Decimal  @map("qty_base") @db.Decimal(14, 3)
+  unitPricePaise Int      @map("unit_price_paise")
+  taxRateBp      Int      @default(0) @map("tax_rate_bp")
+  lineTotalPaise Int      @map("line_total_paise")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  purchase   Purchase       @relation(fields: [tenantId, purchaseId], references: [tenantId, id], onDelete: Cascade)
+  ingredient Ingredient     @relation(fields: [tenantId, ingredientId], references: [tenantId, id], onDelete: Restrict)
+  unit       IngredientUnit @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId])
+  @@index([tenantId, purchaseId])
+  @@map("purchase_line")
+}
+
+// 47. stock_movement
+model StockMovement {
+  id            String            @id @default(uuid()) @db.Uuid
+  tenantId      String            @map("tenant_id") @db.Uuid
+  outletId      String            @map("outlet_id") @db.Uuid
+  ingredientId  String            @map("ingredient_id") @db.Uuid
+  type          StockMovementType
+  qtyBase       Decimal           @map("qty_base") @db.Decimal(14, 3)
+  unitCostPaise Decimal           @map("unit_cost_paise") @db.Decimal(14, 4)
+  valuePaise    Int               @map("value_paise")
+  referenceType String            @map("reference_type")
+  referenceId   String            @map("reference_id")
+  businessDate  String            @map("business_date")
+  reason        String?
+  createdBy     String            @map("created_by") @db.Uuid
+  createdAt     DateTime          @default(now()) @map("created_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet     Outlet     @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Restrict)
+  ingredient Ingredient @relation(fields: [tenantId, ingredientId], references: [tenantId, id], onDelete: Restrict)
+  creator    AppUser    @relation("StockMovementCreatedBy", fields: [tenantId, createdBy], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([referenceType, referenceId, ingredientId, type])
+  @@index([tenantId])
+  @@index([tenantId, outletId, ingredientId, createdAt])
+  @@index([tenantId, outletId, businessDate])
+  @@map("stock_movement")
+}
+
+// 48. stock_balance
+model StockBalance {
+  tenantId     String   @map("tenant_id") @db.Uuid
+  outletId     String   @map("outlet_id") @db.Uuid
+  ingredientId String   @map("ingredient_id") @db.Uuid
+  qtyBase      Decimal  @default(0) @map("qty_base") @db.Decimal(14, 3)
+  avgCostPaise Decimal  @default(0) @map("avg_cost_paise") @db.Decimal(14, 4)
+  valuePaise   Int      @default(0) @map("value_paise")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet     Outlet     @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [tenantId, ingredientId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([outletId, ingredientId])
+  @@index([tenantId])
+  @@map("stock_balance")
+}
+
+// 49. recipe
+model Recipe {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  variantId String?  @map("variant_id") @db.Uuid
+  addonId   String?  @map("addon_id") @db.Uuid
+  notes     String?
+  updatedBy String   @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  variant Variant?     @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Cascade)
+  addon   Addon?       @relation(fields: [tenantId, addonId], references: [tenantId, id], onDelete: Cascade)
+  updater AppUser      @relation("RecipeUpdatedBy", fields: [tenantId, updatedBy], references: [tenantId, id], onDelete: Restrict)
+  lines   RecipeLine[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@map("recipe")
+}
+
+// 50. recipe_line
+model RecipeLine {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  recipeId     String   @map("recipe_id") @db.Uuid
+  ingredientId String   @map("ingredient_id") @db.Uuid
+  qtyBase      Decimal  @map("qty_base") @db.Decimal(14, 3)
+  wastageBp    Int      @default(0) @map("wastage_bp")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  recipe     Recipe     @relation(fields: [tenantId, recipeId], references: [tenantId, id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [tenantId, ingredientId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId])
+  @@index([tenantId, recipeId])
+  @@map("recipe_line")
+}
+
+// 51. stock_count
+model StockCount {
+  id           String           @id @default(uuid()) @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  outletId     String           @map("outlet_id") @db.Uuid
+  businessDate String           @map("business_date")
+  status       StockCountStatus @default(DRAFT)
+  countedBy    String           @map("counted_by") @db.Uuid
+  postedBy     String?          @map("posted_by") @db.Uuid
+  postedAt     DateTime?        @map("posted_at")
+  notes        String?
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet  Outlet           @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Restrict)
+  counter AppUser          @relation("StockCountCountedBy", fields: [tenantId, countedBy], references: [tenantId, id], onDelete: Restrict)
+  poster  AppUser?         @relation("StockCountPostedBy", fields: [tenantId, postedBy], references: [tenantId, id], onDelete: SetNull)
+  lines   StockCountLine[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId, businessDate])
+  @@map("stock_count")
+}
+
+// 52. stock_count_line
+model StockCountLine {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  stockCountId  String   @map("stock_count_id") @db.Uuid
+  ingredientId  String   @map("ingredient_id") @db.Uuid
+  systemQty     Decimal  @map("system_qty") @db.Decimal(14, 3)
+  countedQty    Decimal  @map("counted_qty") @db.Decimal(14, 3)
+  differenceQty Decimal  @map("difference_qty") @db.Decimal(14, 3)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stockCount StockCount @relation(fields: [tenantId, stockCountId], references: [tenantId, id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [tenantId, ingredientId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId])
+  @@index([tenantId, stockCountId])
+  @@map("stock_count_line")
+}
+
+// 53. outbox_event
+model OutboxEvent {
+  id          String            @id @default(uuid()) @db.Uuid
+  tenantId    String            @map("tenant_id") @db.Uuid
+  type        String
+  payload     Json
+  status      OutboxEventStatus @default(PENDING)
+  attempts    Int               @default(0)
+  lastError   String?           @map("last_error")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  processedAt DateTime?         @map("processed_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([status, createdAt])
+  @@map("outbox_event")
+}

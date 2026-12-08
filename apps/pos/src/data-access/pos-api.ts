@@ -1,19 +1,26 @@
 import type {
   AddOrderItemsRequest,
   ApplyDiscountRequest,
+  CloseDaySessionRequest,
   CreateApprovalRequest,
   CreateApprovalResponse,
+  CreateCashMovementRequest,
   CreateOrderRequest,
+  CurrentDaySessionResponse,
+  DaySessionSummary,
+  CashMovementSummary,
   InvoiceSummary,
   KitchenStationSummary,
   KotFeedItem,
   KotStatus,
   MenuVersionResponse,
   MeResponse,
+  OpenDaySessionRequest,
   PinLoginRequest,
   PinLoginResponse,
   PosMenuResponse,
   PosOrderSummary,
+  PrintDayCloseResponse,
   PrintInvoiceRequest,
   PrintInvoiceResponse,
   SendKotRequest,
@@ -316,6 +323,60 @@ export async function reprintKot(kotId: string): Promise<{
   html?: string;
 }> {
   return apiFetch(`/kots/${kotId}/reprint`, {
+    method: 'POST',
+  });
+}
+
+export async function fetchCurrentDaySession(
+  outletId: string,
+): Promise<CurrentDaySessionResponse> {
+  const params = new URLSearchParams({ outletId });
+  return apiFetch<CurrentDaySessionResponse>(`/day-sessions/current?${params.toString()}`);
+}
+
+export async function openDaySession(
+  payload: OpenDaySessionRequest,
+): Promise<DaySessionSummary> {
+  return apiFetch<DaySessionSummary>('/day-sessions/open', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function recordCashMovement(
+  sessionId: string,
+  payload: CreateCashMovementRequest,
+): Promise<CashMovementSummary> {
+  return apiFetch<CashMovementSummary>(`/day-sessions/${sessionId}/cash-movements`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function closeDaySession(
+  sessionId: string,
+  payload: CloseDaySessionRequest,
+): Promise<DaySessionSummary> {
+  return apiFetch<DaySessionSummary>(`/day-sessions/${sessionId}/close`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function reopenDaySession(
+  sessionId: string,
+  reason: string,
+): Promise<DaySessionSummary> {
+  return apiFetch<DaySessionSummary>(`/day-sessions/${sessionId}/reopen`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export async function printDayCloseReport(
+  sessionId: string,
+): Promise<PrintDayCloseResponse> {
+  return apiFetch<PrintDayCloseResponse>(`/day-sessions/${sessionId}/print`, {
     method: 'POST',
   });
 }

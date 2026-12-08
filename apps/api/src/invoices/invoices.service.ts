@@ -22,6 +22,10 @@ import { ApprovalsService } from '../approvals/approvals.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator.js';
 import {
+  enqueueInventoryOutboxEvent,
+  INVENTORY_OUTBOX_EVENT_TYPES,
+} from '../inventory/stock-outbox.helper.js';
+import {
   DEFAULT_OUTLET_SETTINGS,
   OUTLET_GST_SCHEMES,
   type OutletGstScheme,
@@ -383,6 +387,11 @@ export class InvoicesService {
           throw new NotFoundException('Invoice not found');
         }
         const outlet = await this.assertOutletAccess(tx, user, invoice.outletId);
+        const businessDate = await this.assertCurrentBusinessDayNotClosedInTx(
+          tx,
+          outlet.id,
+          outlet.settings,
+        );
 
         if (invoice.status === 'CANCELLED') {
           throw new ConflictException('Invoice is already cancelled');
@@ -428,6 +437,7 @@ export class InvoicesService {
             tenantId: user.tenantId,
             outletId: invoice.outletId,
             invoiceId: invoice.id,
+            businessDate,
             number: cnNumber,
             financialYear,
             reason: dto.reason.trim(),
@@ -442,6 +452,12 @@ export class InvoicesService {
         const updatedInvoice = await tx.invoice.update({
           where: { id: invoice.id },
           data: { status: 'CANCELLED' },
+        });
+
+        await enqueueInventoryOutboxEvent(tx, {
+          tenantId: user.tenantId,
+          type: INVENTORY_OUTBOX_EVENT_TYPES.CREDIT_NOTE_ISSUED,
+          payload: { creditNoteId: creditNote.id },
         });
 
         await tx.payment.updateMany({
@@ -506,6 +522,11 @@ export class InvoicesService {
           throw new NotFoundException('Invoice not found');
         }
         const outlet = await this.assertOutletAccess(tx, user, invoice.outletId);
+        const businessDate = await this.assertCurrentBusinessDayNotClosedInTx(
+          tx,
+          outlet.id,
+          outlet.settings,
+        );
 
         if (invoice.status === 'CANCELLED') {
           throw new ConflictException('Cannot issue credit note for a cancelled invoice');
@@ -629,6 +650,7 @@ export class InvoicesService {
             tenantId: user.tenantId,
             outletId: invoice.outletId,
             invoiceId: invoice.id,
+            businessDate,
             number: cnNumber,
             financialYear,
             reason: dto.reason.trim(),
@@ -642,6 +664,12 @@ export class InvoicesService {
             approvalId: approval.id,
             createdBy: user.userId,
           },
+        });
+
+        await enqueueInventoryOutboxEvent(tx, {
+          tenantId: user.tenantId,
+          type: INVENTORY_OUTBOX_EVENT_TYPES.CREDIT_NOTE_ISSUED,
+          payload: { creditNoteId: creditNote.id },
         });
 
         await this.auditService.record({
@@ -816,6 +844,37 @@ export class InvoicesService {
       creditNotesPaise,
       byPaymentMethod,
     };
+  }
+
+  private async assertCurrentBusinessDayNotClosedInTx(
+    tx: Prisma.TransactionClient,
+    outletId: string,
+    settings: Prisma.JsonValue,
+  ): Promise<string> {
+    const obj =
+      settings && typeof settings === 'object' && !Array.isArray(settings)
+        ? (settings as Record<string, unknown>)
+        : {};
+    const startHour =
+      typeof obj.businessDayStartHour === 'number' &&
+      Number.isInteger(obj.businessDayStartHour) &&
+      obj.businessDayStartHour >= 0 &&
+      obj.businessDayStartHour <= 23
+        ? obj.businessDayStartHour
+        : 4;
+    const istMs = Date.now() + 330 * 60_000;
+    const businessDate = new Date(istMs - startHour * 3_600_000).toISOString().slice(0, 10);
+
+    const session = await tx.daySession.findUnique({
+      where: { outletId_businessDate: { outletId, businessDate } },
+      select: { status: true },
+    });
+    if (session && session.status === 'CLOSED') {
+      throw new ConflictException(
+        `Business day ${businessDate} is closed; refunds and credit notes are not allowed`,
+      );
+    }
+    return businessDate;
   }
 
   private async assertOutletAccess(

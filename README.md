@@ -74,6 +74,7 @@ pnpm lint
 pnpm build
 pnpm test
 pnpm --filter api test:golden
+pnpm --filter api test:golden:inventory
 pnpm --filter dashboard test:e2e
 pnpm --filter pos test:e2e
 ```
@@ -83,10 +84,11 @@ Note: `apps/api` integration tests and `pnpm --filter dashboard test:e2e` requir
 ## Database Migration Rules
 
 1. **Every database change is a migration file**: Never modify the database directly. Update `apps/api/prisma/schema.prisma` and create a migration with `pnpm --filter api prisma:migrate -- --name <name>`.
-2. **Never edit an old migration**: Committed migrations are immutable. Always create a new migration to alter schema or roles. See [ADR 0001: Database Migrations](docs/decisions/0001-database-migrations.md), [ADR 0002: Stage 1 Architecture](docs/decisions/0002-stage1.md), [ADR 0003: Pricing & Tax Rounding](docs/decisions/0003-pricing-and-tax-rounding.md), and [ADR 0004: Stage 2 Menu](docs/decisions/0004-stage2-menu.md).
+2. **Never edit an old migration**: Committed migrations are immutable. Always create a new migration to alter schema or roles. See [ADR 0001: Database Migrations](docs/decisions/0001-database-migrations.md), [ADR 0002: Stage 1 Architecture](docs/decisions/0002-stage1.md), [ADR 0003: Pricing & Tax Rounding](docs/decisions/0003-pricing-and-tax-rounding.md), [ADR 0004: Stage 2 Menu](docs/decisions/0004-stage2-menu.md), and [ADR 0013: Stage 5 Day Close, Reports & Inventory](docs/decisions/0013-stage5-inventory-and-reports.md).
 
 ## Stage 2 Menu & POS Contract
 
 - **Menu Management (Dashboard)**: `/app/menu` (items, variants, channel prices, live GST preview, S3/MinIO image upload), `/app/menu/settings` (categories, tax rules, sales channels), `/app/menu/addons`, `/app/menu/availability` (outlet stock screen), and `/app/menu/import` (3-step Excel/CSV import & export).
 - **POS Menu Contract**: See [docs/api/menu-contract.md](docs/api/menu-contract.md) and interactive Swagger docs at `GET /api/docs` on `apps/api`.
+- **Stage 5 (Day Close, Reports & Inventory)**: Day open/close & Z-report in `apps/pos`; P0/P1 sales, GST, and inventory reports (`/app/reports`) plus stock, ingredients, purchases/suppliers, wastage, adjustments, counts, and recipes (`/app/inventory/*`) in `apps/dashboard`.
 - **Object Storage**: `docker compose up -d` starts MinIO on port `9000` (console `9001`) with a public-read `menu-images` bucket for local menu item images.

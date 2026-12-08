@@ -1,0 +1,4 @@
+ingredient,base_unit,opening_qty,opening_unit_cost_paise,opening_value_paise,purchased_qty,purchase_value_paise,total_qty,total_value_paise,avg_cost_paise,consumption_qty,wastage_qty,expected_closing_qty,closing_value_paise,counted_qty,count_variance_qty
+Paneer,G,2000,30,60000,8000,262000,10000,322000,32.3,2120,0,7880,254524,,
+Oil,ML,5000,15,75000,0,0,5000,75000,15,220,0,4780,61500,4100,-680
+Onion,G,3000,4,12000,0,0,3000,12000,4,620,500,1880,7520,,

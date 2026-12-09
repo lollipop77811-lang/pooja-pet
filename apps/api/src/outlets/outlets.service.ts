@@ -7,6 +7,7 @@ import { BusinessType, type Outlet, Prisma } from '@prisma/client';
 import { randomInt } from 'crypto';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator.js';
+import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   type CreateOutletDto,
@@ -36,6 +37,7 @@ export class OutletsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly entitlementService: EntitlementService,
   ) {}
 
   async create(user: AuthenticatedUser, dto: CreateOutletDto, ip: string): Promise<Outlet> {
@@ -203,31 +205,7 @@ export class OutletsService {
       // Lock tenant row to prevent concurrent outlet creation from bypassing max_outlets
       await tx.$executeRaw`SELECT id FROM tenant WHERE id = ${user.tenantId}::uuid FOR UPDATE`;
 
-      const tenant = await tx.tenant.findUnique({
-        where: { id: user.tenantId },
-        include: { plan: true },
-      });
-
-      if (!tenant) {
-        throw new NotFoundException('Tenant not found');
-      }
-
-      if (!tenant.plan) {
-        throw new ForbiddenException('Tenant has no active plan assigned');
-      }
-
-      const activeOutlets = await tx.outlet.count({
-        where: {
-          tenantId: user.tenantId,
-          archivedAt: null,
-        },
-      });
-
-      if (activeOutlets >= tenant.plan.maxOutlets) {
-        throw new ForbiddenException(
-          `Outlet limit reached: your ${tenant.plan.name} plan allows a maximum of ${tenant.plan.maxOutlets} outlet(s).`,
-        );
-      }
+      await this.entitlementService.assertCanCreateOutlet(user.tenantId);
 
       const code = this.generateOutletCode();
       const defaultModules = DEFAULT_MODULES_BY_BUSINESS_TYPE[dto.businessType];

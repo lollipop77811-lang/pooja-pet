@@ -83,7 +83,11 @@ export async function POST(request: Request) {
         gstin: rawGstin.length > 0 ? rawGstin : null,
         settings: {
           pricesIncludeGst,
-          serviceChargePercent,
+          serviceCharge: {
+            enabled: serviceChargePercent > 0,
+            rateBp: Math.round(serviceChargePercent * 100),
+            taxRateBp: 0,
+          },
         },
       }),
     },

@@ -69,7 +69,11 @@ export class SessionRunner {
     }
 
     const response = NextResponse.json(
-      { message: result.message },
+      {
+        message: result.message,
+        ...(result.code ? { code: result.code } : {}),
+        ...(result.upgradeUrl ? { upgradeUrl: result.upgradeUrl } : {}),
+      },
       { status: result.statusCode }
     );
     if (this.latestRefreshed) {

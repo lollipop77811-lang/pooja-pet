@@ -1,0 +1,209 @@
+enum BillingPeriod {
+  MONTHLY
+  YEARLY
+}
+
+// 2. plan (global, not tenant-owned)
+model Plan {
+  id                  String        @id @default(uuid()) @db.Uuid
+  code                String        @unique
+  name                String
+  pricePerOutletPaise Int           @default(0) @map("price_per_outlet_paise")
+  priceMonthlyPaise   Int           @default(0) @map("price_monthly_paise")
+  billingPeriod       BillingPeriod @default(MONTHLY) @map("billing_period")
+  maxOutlets          Int           @map("max_outlets")
+  maxUsersPerOutlet   Int           @default(20) @map("max_users_per_outlet")
+  maxUsers            Int           @default(20) @map("max_users")
+  modules             Json          @default("[\"inventory\",\"kds\",\"payroll\",\"multiOutlet\",\"reports\",\"orders\"]")
+  isPublic            Boolean       @default(true) @map("is_public")
+  razorpayPlanId      String?       @map("razorpay_plan_id")
+  sortOrder           Int           @default(0) @map("sort_order")
+  archivedAt          DateTime?     @map("archived_at")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  tenants Tenant[]
+
+  @@map("plan")
+}
+
+// 65. razorpay_event (global webhook event log; idempotent by event_id)
+model RazorpayEvent {
+  id             String    @id @default(uuid()) @db.Uuid
+  eventId        String    @unique @map("event_id")
+  eventType      String    @map("event_type")
+  subscriptionId String?   @map("subscription_id")
+  payload        Json
+  processedAt    DateTime? @map("processed_at")
+  error          String?
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@index([subscriptionId])
+  @@map("razorpay_event")
+}
+
+// 66. platform_invoice_sequence (global gapless FY series for SaaS platform invoices)
+model PlatformInvoiceSequence {
+  financialYear String @id @map("financial_year")
+  lastSeq       Int    @default(0) @map("last_seq")
+
+  @@map("platform_invoice_sequence")
+}
+
+// 67. platform_invoice (what we bill our customers; RLS enabled)
+model PlatformInvoice {
+  id                String   @id @default(uuid()) @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  number            String   @unique
+  financialYear     String   @map("financial_year")
+  issuedAt          DateTime @default(now()) @map("issued_at")
+  plan              String
+  outlets           Int
+  period            String
+  amountPaise       Int      @map("amount_paise")
+  gstRateBp         Int      @default(1800) @map("gst_rate_bp")
+  cgstPaise         Int      @default(0) @map("cgst_paise")
+  sgstPaise         Int      @default(0) @map("sgst_paise")
+  igstPaise         Int      @default(0) @map("igst_paise")
+  totalPaise        Int      @map("total_paise")
+  customerGstin     String?  @map("customer_gstin")
+  customerLegalName String?  @map("customer_legal_name")
+  customerState     String?  @map("customer_state")
+  razorpayPaymentId String?  @unique @map("razorpay_payment_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@map("platform_invoice")
+}
+
+// 68. admin_audit_log (global Super Admin audit trail, Rule 55)
+model AdminAuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  adminId        String   @map("admin_id") @db.Uuid
+  action         String
+  targetType     String   @map("target_type")
+  targetId       String?  @map("target_id")
+  targetTenantId String?  @map("target_tenant_id") @db.Uuid
+  metadata       Json     @default("{}")
+  ipAddress      String?  @map("ip_address")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  admin SuperAdmin @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([adminId])
+  @@index([targetTenantId])
+  @@index([action])
+  @@map("admin_audit_log")
+}
+
+// 69. feature_flag (per tenant or per business_type module overrides)
+model FeatureFlag {
+  id             String        @id @default(uuid()) @db.Uuid
+  module         String
+  targetTenantId String?       @map("target_tenant_id") @db.Uuid
+  businessType   BusinessType? @map("business_type")
+  enabled        Boolean       @default(true)
+  createdBy      String        @map("created_by") @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  @@index([module])
+  @@index([targetTenantId])
+  @@index([businessType])
+  @@map("feature_flag")
+}
+
+enum SupportTicketCategory {
+  BILLING
+  PRINTING
+  MENU
+  ACCOUNT
+  OTHER
+}
+
+// 70. support_ticket (tenant-owned, RLS enabled)
+model SupportTicket {
+  id               String                @id @default(uuid()) @db.Uuid
+  tenantId         String                @map("tenant_id") @db.Uuid
+  userId           String?               @map("user_id") @db.Uuid
+  outletId         String?               @map("outlet_id") @db.Uuid
+  subject          String
+  message          String                @default("")
+  category         SupportTicketCategory @default(OTHER)
+  status           String                @default("OPEN")
+  app              String?
+  appVersion       String?               @map("app_version")
+  currentPage      String?               @map("current_page")
+  screenshot       String?
+  helpdeskTicketId String?               @map("helpdesk_ticket_id")
+  providerError    String?               @map("provider_error")
+  context          Json                  @default("{}")
+  createdAt        DateTime              @default(now()) @map("created_at")
+  updatedAt        DateTime              @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@map("support_ticket")
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  CONVERTED
+  ARCHIVED
+}
+
+// 71. leads (global demo / sales leads from marketing website, visible in Super Admin)
+model Lead {
+  id            String       @id @default(uuid()) @db.Uuid
+  name          String
+  phone         String
+  businessName  String       @map("business_name")
+  city          String
+  businessType  BusinessType @map("business_type")
+  outlets       Int          @default(1)
+  preferredTime String?      @map("preferred_time")
+  utmSource     String?      @map("utm_source")
+  utmMedium     String?      @map("utm_medium")
+  utmCampaign   String?      @map("utm_campaign")
+  utmTerm       String?      @map("utm_term")
+  utmContent    String?      @map("utm_content")
+  status        LeadStatus   @default(NEW)
+  notes         String?
+  ipAddress     String?      @map("ip_address")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@map("leads")
+}
+
+enum ActivationEventType {
+  SIGNUP
+  WIZARD_FINISHED
+  FIRST_BILL
+  FIRST_DAY_CLOSED
+}
+
+// 72. activation_event (tenant-owned milestone tracking, RLS enabled)
+model ActivationEvent {
+  id         String              @id @default(uuid()) @db.Uuid
+  tenantId   String              @map("tenant_id") @db.Uuid
+  eventType  ActivationEventType @map("event_type")
+  occurredAt DateTime            @default(now()) @map("occurred_at")
+  metadata   Json                @default("{}")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, eventType])
+  @@index([tenantId])
+  @@index([eventType])
+  @@map("activation_event")
+}

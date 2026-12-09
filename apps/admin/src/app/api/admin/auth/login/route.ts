@@ -45,6 +45,17 @@ export async function POST(request: Request) {
     }
 
     const typed = payload as Partial<AdminLoginResponse>;
+    if (typed.requiresTotp && typed.challengeToken && typed.admin) {
+      return NextResponse.json(
+        {
+          requiresTotp: true,
+          challengeToken: typed.challengeToken,
+          admin: typed.admin,
+        },
+        { status: 200 }
+      );
+    }
+
     if (!typed.accessToken || !typed.admin) {
       return NextResponse.json(
         { message: "Unexpected login response from server." },

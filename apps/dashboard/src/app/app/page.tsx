@@ -1,9 +1,11 @@
+import { OnboardingChecklist } from "@/components/onboarding/onboarding-checklist";
 import { PlaceholderPage } from "@/components/placeholder-page";
 import {
   DashboardHome,
   type OutletHomeOverview,
 } from "@/components/reports/dashboard-home";
 import { requireServerPermissions } from "@/lib/server-auth";
+import type { OnboardingChecklistResponse } from "@/lib/types";
 import {
   addDaysYmd,
   getTodayIstDate,
@@ -175,17 +177,30 @@ export default async function DashboardHomePage() {
     }
   }
 
+  let checklist: OnboardingChecklistResponse | null = null;
+  const checklistRes = await runner.call<OnboardingChecklistResponse>(
+    "/onboarding/checklist",
+    { method: "GET" },
+    "Unable to load onboarding checklist.",
+  );
+  if (checklistRes.status === "ok") {
+    checklist = checklistRes.data;
+  }
+
   return (
-    <DashboardHome
-      todayDate={today}
-      lastWeekDate={lastWeekSameDay}
-      userPermissions={me.permissions}
-      overviews={overviews}
-      inventoryAlerts={{
-        lowStockCount,
-        negativeStockCount,
-        failedOutboxEvents,
-      }}
-    />
+    <>
+      {checklist ? <OnboardingChecklist checklist={checklist} /> : null}
+      <DashboardHome
+        todayDate={today}
+        lastWeekDate={lastWeekSameDay}
+        userPermissions={me.permissions}
+        overviews={overviews}
+        inventoryAlerts={{
+          lowStockCount,
+          negativeStockCount,
+          failedOutboxEvents,
+        }}
+      />
+    </>
   );
 }

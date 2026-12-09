@@ -1,6 +1,16 @@
 export type BusinessType = "CLOUD_KITCHEN" | "RESTAURANT" | "HYBRID";
 
-export type OnboardingStep = 1 | 2 | 3 | 4;
+export type OnboardingStep = 1 | 2 | 3 | 4 | 5 | 6;
+
+export interface OnboardingChecklistResponse {
+  addMenu: boolean;
+  addStaff: boolean;
+  setupPrinter: boolean;
+  takeFirstBill: boolean;
+  inviteManager: boolean;
+  allDone: boolean;
+  outletCode: string | null;
+}
 
 export interface OnboardingStatusSummary {
   currentStep: OnboardingStep;
@@ -101,6 +111,15 @@ export interface MePlanSummary {
   maxUsers: number;
 }
 
+export interface MeSubscriptionSummary {
+  status: string;
+  trialEndsAt: string | null;
+  currentPeriodEnd: string | null;
+  graceEndsAt: string | null;
+  outletsPurchased: number | null;
+  cancelAtPeriodEnd: boolean;
+}
+
 export interface MeResponse {
   user: {
     id: string;
@@ -123,6 +142,13 @@ export interface MeResponse {
   permissions: string[];
   outlets: OutletSummary[];
   plan?: MePlanSummary | null;
+  subscription?: MeSubscriptionSummary;
+  impersonation?: {
+    adminName: string;
+    mode: "READ_ONLY" | "FULL";
+    reason: string;
+    expiresAt: string | null;
+  } | null;
   onboarding: OnboardingStatusSummary;
 }
 

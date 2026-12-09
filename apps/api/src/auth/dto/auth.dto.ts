@@ -19,6 +19,31 @@ export class SignupDto {
   @IsOptional()
   @IsEmail()
   email?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  utmSource?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  utmMedium?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  utmCampaign?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  utmTerm?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  utmContent?: string;
 }
 
 export class VerifyOtpDto {

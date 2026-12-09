@@ -8,6 +8,7 @@ import { PermissionsGuard } from './guards/permissions.guard.js';
 import { OTP_SENDER } from './otp-sender.interface.js';
 import { PermissionsCacheService } from './permissions-cache.service.js';
 import { RateLimiterService } from './rate-limiter.service.js';
+import { SmsOtpSender } from './sms-otp-sender.js';
 
 @Module({
   imports: [
@@ -31,9 +32,17 @@ import { RateLimiterService } from './rate-limiter.service.js';
     PermissionsCacheService,
     JwtAuthGuard,
     PermissionsGuard,
+    ConsoleOtpSender,
+    SmsOtpSender,
     {
       provide: OTP_SENDER,
-      useClass: ConsoleOtpSender,
+      inject: [ConsoleOtpSender, SmsOtpSender],
+      useFactory: (consoleSender: ConsoleOtpSender, smsSender: SmsOtpSender) => {
+        const provider = (process.env.OTP_PROVIDER || 'console').toLowerCase();
+        return provider === 'msg91' || provider === 'whatsapp'
+          ? smsSender
+          : consoleSender;
+      },
     },
   ],
   exports: [

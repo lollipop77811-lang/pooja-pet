@@ -6,13 +6,15 @@ import {
   Inject,
   Injectable,
   InternalServerErrorException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { OtpPurpose } from '@prisma/client';
+import { ActivationEventType, OtpPurpose } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes, randomInt, randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service.js';
+import { TransactionalEmailService } from '../messaging/transactional-email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { seedTenantMenuDefaults } from '../prisma/tenant-menu-defaults.js';
 import { RedisService } from '../redis/redis.service.js';
@@ -71,6 +73,11 @@ interface PendingSignupPayload {
   businessName: string;
   ownerName: string;
   email: string | null;
+  utmSource: string | null;
+  utmMedium: string | null;
+  utmCampaign: string | null;
+  utmTerm: string | null;
+  utmContent: string | null;
 }
 
 interface LookupUserRow {
@@ -96,6 +103,7 @@ export class AuthService {
     private readonly rateLimiter: RateLimiterService,
     private readonly auditService: AuditService,
     @Inject(OTP_SENDER) private readonly otpSender: OtpSender,
+    @Optional() private readonly transactionalEmail?: TransactionalEmailService,
   ) {}
 
   async requestSignup(dto: SignupDto, ip: string): Promise<{ message: string }> {
@@ -115,6 +123,11 @@ export class AuthService {
       businessName: dto.businessName.trim(),
       ownerName: dto.ownerName.trim(),
       email: dto.email ? dto.email.trim().toLowerCase() : null,
+      utmSource: dto.utmSource?.trim() || null,
+      utmMedium: dto.utmMedium?.trim() || null,
+      utmCampaign: dto.utmCampaign?.trim() || null,
+      utmTerm: dto.utmTerm?.trim() || null,
+      utmContent: dto.utmContent?.trim() || null,
     };
 
     await this.redis.set(
@@ -182,6 +195,11 @@ export class AuthService {
           status: 'TRIAL',
           planId: trialPlan.id,
           trialEndsAt,
+          utmSource: pending.utmSource ?? null,
+          utmMedium: pending.utmMedium ?? null,
+          utmCampaign: pending.utmCampaign ?? null,
+          utmTerm: pending.utmTerm ?? null,
+          utmContent: pending.utmContent ?? null,
           onboarding: {},
         },
       });
@@ -254,10 +272,27 @@ export class AuthService {
         tx,
       });
 
+      await this.auditService.recordActivationEvent(
+        tenantId,
+        ActivationEventType.SIGNUP,
+        { planCode: trialPlan.code },
+        tx,
+      );
+
       return { user, roleName: ownerRoleName };
     });
 
     await this.redis.del(this.signupPayloadKey(phone));
+
+    if (pending.email && this.transactionalEmail) {
+      await this.transactionalEmail
+        .sendWelcome(pending.email, {
+          businessName: pending.businessName,
+          ownerName: pending.ownerName,
+          trialDays: this.trialDays,
+        })
+        .catch(() => undefined);
+    }
 
     const accessToken = await this.signAccessToken({
       sub: result.user.id,

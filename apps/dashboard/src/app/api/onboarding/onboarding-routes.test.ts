@@ -277,7 +277,7 @@ describe("onboarding server route handlers", () => {
           gstin: "29ABCDE1234F1Z5",
           settings: {
             pricesIncludeGst: true,
-            serviceChargePercent: 5,
+            serviceCharge: { enabled: true, rateBp: 500, taxRateBp: 0 },
           },
         }),
       })

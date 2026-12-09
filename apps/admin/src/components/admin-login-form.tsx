@@ -12,6 +12,8 @@ export function AdminLoginForm({
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  const [totpCode, setTotpCode] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,17 +31,25 @@ export function AdminLoginForm({
 
     setIsSubmitting(true);
     try {
-      const response = await fetch("/api/admin/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: email.trim(),
-          password,
-        }),
-      });
+      const response = challengeToken
+        ? await fetch("/api/admin/auth/totp/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ challengeToken, code: totpCode.trim() }),
+          })
+        : await fetch("/api/admin/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email: email.trim(),
+              password,
+            }),
+          });
 
       if (!response.ok) {
-        let message = "Invalid email or password.";
+        let message = challengeToken
+          ? "Invalid TOTP or backup code."
+          : "Invalid email or password.";
         try {
           const body = (await response.json()) as { message?: unknown };
           if (typeof body.message === "string" && body.message.trim()) {
@@ -49,6 +59,15 @@ export function AdminLoginForm({
           // Keep fallback error message.
         }
         setError(message);
+        return;
+      }
+
+      const data = (await response.json()) as {
+        requiresTotp?: boolean;
+        challengeToken?: string;
+      };
+      if (data.requiresTotp && data.challengeToken) {
+        setChallengeToken(data.challengeToken);
         return;
       }
 
@@ -80,6 +99,25 @@ export function AdminLoginForm({
       ) : null}
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        {challengeToken ? (
+          <div className="space-y-1.5">
+            <label
+              htmlFor="admin-totp"
+              className="block text-sm font-medium text-neutral-800"
+            >
+              Authenticator TOTP or Backup Code
+            </label>
+            <input
+              id="admin-totp"
+              type="text"
+              value={totpCode}
+              onChange={(e) => setTotpCode(e.target.value)}
+              placeholder="6-digit code or backup code"
+              className="h-10 w-full rounded-lg border border-neutral-300 px-3 text-sm"
+              required
+            />
+          </div>
+        ) : null}
         <div className="space-y-1.5">
           <label
             htmlFor="admin-email"

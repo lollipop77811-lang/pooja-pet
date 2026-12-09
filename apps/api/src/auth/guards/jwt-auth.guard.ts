@@ -16,6 +16,11 @@ import { PermissionsCacheService } from '../permissions-cache.service.js';
 type VerifiedTenantJwt = JwtPayload & {
   aud?: string | string[];
   tokenType?: string;
+  impersonatedBy?: string;
+  impersonatedByName?: string;
+  impersonationMode?: 'READ_ONLY' | 'FULL';
+  impersonationReason?: string;
+  impersonationExpiresAt?: string;
 };
 
 @Injectable()
@@ -97,10 +102,26 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('User account is inactive or not found');
     }
 
-    const permissions = await this.permissionsCache.getRolePermissions(
+    let permissions = await this.permissionsCache.getRolePermissions(
       userRecord.tenantId,
       userRecord.role.id,
     );
+
+    if (payload.impersonatedBy) {
+      const tenant = await this.prisma.withTenant(userRecord.tenantId, (tx) =>
+        tx.tenant.findUnique({
+          where: { id: userRecord.tenantId },
+          select: { settings: true },
+        }),
+      );
+      const settingsObj =
+        tenant?.settings && typeof tenant.settings === 'object' && !Array.isArray(tenant.settings)
+          ? (tenant.settings as Record<string, unknown>)
+          : {};
+      if (settingsObj.allowSupportSalaryView !== true) {
+        permissions = permissions.filter((p) => p !== 'salary.view');
+      }
+    }
 
     request.user = {
       userId: userRecord.id,
@@ -108,6 +129,15 @@ export class JwtAuthGuard implements CanActivate {
       role: userRecord.role.name,
       permissions,
       ...(payload.outletId ? { outletId: payload.outletId } : {}),
+      ...(payload.impersonatedBy
+        ? {
+            impersonatedBy: payload.impersonatedBy,
+            impersonatedByName: payload.impersonatedByName,
+            impersonationMode: payload.impersonationMode,
+            impersonationReason: payload.impersonationReason,
+            impersonationExpiresAt: payload.impersonationExpiresAt,
+          }
+        : {}),
     };
 
     return true;

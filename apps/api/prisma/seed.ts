@@ -18,25 +18,40 @@ const SEED_PLANS = [
     code: 'trial',
     name: 'Trial',
     maxOutlets: 1,
-    maxUsers: 5,
-    modules: ['orders', 'kds'],
+    maxUsersPerOutlet: 10,
+    maxUsers: 10,
+    modules: ['orders', 'kds', 'inventory', 'payroll', 'multiOutlet', 'reports'],
+    pricePerOutletPaise: 0,
     priceMonthlyPaise: 0,
+    billingPeriod: 'MONTHLY' as const,
+    isPublic: false,
+    sortOrder: 0,
   },
   {
     code: 'starter',
     name: 'Starter',
-    maxOutlets: 2,
-    maxUsers: 15,
-    modules: ['orders', 'kds', 'inventory'],
+    maxOutlets: 5,
+    maxUsersPerOutlet: 10,
+    maxUsers: 10,
+    modules: ['orders', 'kds', 'reports'],
+    pricePerOutletPaise: 99900,
     priceMonthlyPaise: 99900,
+    billingPeriod: 'MONTHLY' as const,
+    isPublic: true,
+    sortOrder: 1,
   },
   {
     code: 'growth',
     name: 'Growth',
     maxOutlets: 10,
-    maxUsers: 50,
-    modules: ['orders', 'kds', 'inventory', 'reports', 'aggregators'],
-    priceMonthlyPaise: 249900,
+    maxUsersPerOutlet: 25,
+    maxUsers: 250,
+    modules: ['orders', 'kds', 'inventory', 'payroll', 'multiOutlet', 'reports'],
+    pricePerOutletPaise: 199900,
+    priceMonthlyPaise: 199900,
+    billingPeriod: 'MONTHLY' as const,
+    isPublic: true,
+    sortOrder: 2,
   },
 ] as const;
 
@@ -53,17 +68,27 @@ async function main() {
       update: {
         name: planDef.name,
         maxOutlets: planDef.maxOutlets,
+        maxUsersPerOutlet: planDef.maxUsersPerOutlet,
         maxUsers: planDef.maxUsers,
         modules: [...planDef.modules],
+        pricePerOutletPaise: planDef.pricePerOutletPaise,
         priceMonthlyPaise: planDef.priceMonthlyPaise,
+        billingPeriod: planDef.billingPeriod,
+        isPublic: planDef.isPublic,
+        sortOrder: planDef.sortOrder,
       },
       create: {
         code: planDef.code,
         name: planDef.name,
         maxOutlets: planDef.maxOutlets,
+        maxUsersPerOutlet: planDef.maxUsersPerOutlet,
         maxUsers: planDef.maxUsers,
         modules: [...planDef.modules],
+        pricePerOutletPaise: planDef.pricePerOutletPaise,
         priceMonthlyPaise: planDef.priceMonthlyPaise,
+        billingPeriod: planDef.billingPeriod,
+        isPublic: planDef.isPublic,
+        sortOrder: planDef.sortOrder,
       },
     });
     console.log(
@@ -174,6 +199,20 @@ async function main() {
     }
   }
   console.log(`✅ Verified default "Kitchen" station for ${allOutlets.length} outlets (created ${createdStations})`);
+
+  // Ensure every tenant has default leave types (Casual, Sick, Unpaid)
+  const allTenants = await prisma.tenant.findMany({ select: { id: true } });
+  for (const t of allTenants) {
+    await prisma.leaveType.createMany({
+      data: [
+        { tenantId: t.id, name: 'Casual', isPaid: true },
+        { tenantId: t.id, name: 'Sick', isPaid: true },
+        { tenantId: t.id, name: 'Unpaid', isPaid: false },
+      ],
+      skipDuplicates: true,
+    });
+  }
+  console.log(`✅ Verified default leave types for ${allTenants.length} tenants`);
 }
 
 main()

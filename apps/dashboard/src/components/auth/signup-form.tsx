@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -21,6 +21,48 @@ interface SignupValues {
   businessName: string;
   ownerName: string;
   phone: string;
+}
+
+interface UtmParams {
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmTerm?: string;
+  utmContent?: string;
+}
+
+const UTM_STORAGE_KEY = "pooja_signup_utm";
+
+function readUtmFromBrowser(): UtmParams {
+  if (typeof window === "undefined") {
+    return {};
+  }
+  const params = new URLSearchParams(window.location.search);
+  const fromUrl: UtmParams = {
+    utmSource: params.get("utm_source")?.trim() || undefined,
+    utmMedium: params.get("utm_medium")?.trim() || undefined,
+    utmCampaign: params.get("utm_campaign")?.trim() || undefined,
+    utmTerm: params.get("utm_term")?.trim() || undefined,
+    utmContent: params.get("utm_content")?.trim() || undefined,
+  };
+  const hasAnyUrlUtm = Object.values(fromUrl).some(Boolean);
+  if (hasAnyUrlUtm) {
+    try {
+      window.sessionStorage.setItem(UTM_STORAGE_KEY, JSON.stringify(fromUrl));
+    } catch {
+      // Ignore storage errors in private browsing.
+    }
+    return fromUrl;
+  }
+  try {
+    const raw = window.sessionStorage.getItem(UTM_STORAGE_KEY);
+    if (raw) {
+      return JSON.parse(raw) as UtmParams;
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+  return {};
 }
 
 async function readErrorMessage(
@@ -49,8 +91,13 @@ export function SignupForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    readUtmFromBrowser();
+  }, []);
+
   async function requestSignupOtp(payload: SignupValues): Promise<boolean> {
     setError(null);
+    const utmParams = readUtmFromBrowser();
     const response = await fetch("/api/auth/signup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -58,6 +105,7 @@ export function SignupForm() {
         businessName: payload.businessName.trim(),
         ownerName: payload.ownerName.trim(),
         phone: payload.phone.trim(),
+        ...utmParams,
       }),
     });
 

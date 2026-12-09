@@ -3,12 +3,17 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { ActivationEventType, BusinessType, type Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { UpdateOnboardingDto } from './dto/onboarding.dto.js';
+import type {
+  ApplySampleMenuDto,
+  SampleMenuItemDto,
+  UpdateOnboardingDto,
+} from './dto/onboarding.dto.js';
 import {
+  type OnboardingChecklistResponse,
   type OnboardingOutletSummary,
   type OnboardingResponse,
   type OnboardingRoleOption,
@@ -128,8 +133,198 @@ export class OnboardingService {
         tx,
       });
 
+      if (complete) {
+        await this.auditService.recordActivationEvent(
+          actor.tenantId,
+          ActivationEventType.WIZARD_FINISHED,
+          { completedSteps: nextState.completedSteps },
+          tx,
+        );
+      }
+
       return this.buildResponse(tx, actor.tenantId, nextState);
     });
+  }
+
+  async applySampleMenu(
+    actor: AuthenticatedUser,
+    dto: ApplySampleMenuDto,
+    ip: string,
+  ): Promise<{ createdItems: number }> {
+    await this.assertOwner(actor, ip);
+
+    return this.prisma.withTenant(actor.tenantId, async (tx) => {
+      const tenant = await tx.tenant.findUniqueOrThrow({
+        where: { id: actor.tenantId },
+        select: { onboarding: true },
+      });
+      const state = normalizeOnboardingState(tenant.onboarding);
+      const outlet = await this.findOnboardingOutlet(tx, actor.tenantId, state.outletId);
+      const businessType = dto.businessType ?? outlet?.businessType ?? BusinessType.RESTAURANT;
+
+      const itemsToCreate: SampleMenuItemDto[] =
+        dto.items && dto.items.length > 0
+          ? dto.items
+          : this.defaultSampleItems(businessType);
+
+      const categoryMap = new Map<string, string>();
+      const existingCats = await tx.menuCategory.findMany({
+        where: { tenantId: actor.tenantId, archivedAt: null },
+        select: { id: true, name: true },
+      });
+      for (const cat of existingCats) {
+        categoryMap.set(cat.name.trim().toLowerCase(), cat.id);
+      }
+
+      let sortOrder = existingCats.length;
+      let createdItems = 0;
+
+      let defaultTaxRule = await tx.taxRule.findFirst({
+        where: { tenantId: actor.tenantId, archivedAt: null },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true },
+      });
+      if (!defaultTaxRule) {
+        defaultTaxRule = await tx.taxRule.create({
+          data: {
+            tenantId: actor.tenantId,
+            name: 'GST 5%',
+            rateBp: 500,
+          },
+          select: { id: true },
+        });
+      }
+
+      for (const item of itemsToCreate) {
+        const catName = item.category.trim();
+        const catKey = catName.toLowerCase();
+        let categoryId = categoryMap.get(catKey);
+        if (!categoryId) {
+          sortOrder += 1;
+          const createdCat = await tx.menuCategory.create({
+            data: {
+              tenantId: actor.tenantId,
+              name: catName,
+              sortOrder,
+            },
+          });
+          categoryId = createdCat.id;
+          categoryMap.set(catKey, categoryId);
+        }
+
+        const menuItem = await tx.menuItem.create({
+          data: {
+            tenantId: actor.tenantId,
+            categoryId,
+            taxRuleId: defaultTaxRule.id,
+            name: item.name.trim(),
+            sortOrder: createdItems + 1,
+          },
+        });
+
+        await tx.variant.create({
+          data: {
+            tenantId: actor.tenantId,
+            itemId: menuItem.id,
+            name: 'Regular',
+            pricePaise: item.pricePaise,
+          },
+        });
+
+        createdItems += 1;
+      }
+
+      await tx.tenant.update({
+        where: { id: actor.tenantId },
+        data: { menuVersion: { increment: 1 } },
+      });
+
+      await this.auditService.record({
+        tenantId: actor.tenantId,
+        userId: actor.userId,
+        action: 'SAMPLE_MENU_APPLIED',
+        entityType: 'tenant',
+        entityId: actor.tenantId,
+        metadata: { businessType, createdItems },
+        ip,
+        tx,
+      });
+
+      return { createdItems };
+    });
+  }
+
+  async getChecklist(actor: AuthenticatedUser): Promise<OnboardingChecklistResponse> {
+    return this.prisma.withTenant(actor.tenantId, async (tx) => {
+      const [menuCount, staffCount, printerCount, invoiceCount, managerCount, firstOutlet] =
+        await Promise.all([
+          tx.menuItem.count({
+            where: { tenantId: actor.tenantId, archivedAt: null },
+          }),
+          tx.appUser.count({
+            where: { tenantId: actor.tenantId, archivedAt: null },
+          }),
+          tx.printer.count({
+            where: { tenantId: actor.tenantId, archivedAt: null },
+          }),
+          tx.invoice.count({
+            where: { tenantId: actor.tenantId },
+          }),
+          tx.appUser.count({
+            where: {
+              tenantId: actor.tenantId,
+              archivedAt: null,
+              role: { name: 'Manager' },
+            },
+          }),
+          tx.outlet.findFirst({
+            where: { tenantId: actor.tenantId, archivedAt: null },
+            orderBy: { createdAt: 'asc' },
+            select: { code: true },
+          }),
+        ]);
+
+      const addMenu = menuCount > 0;
+      const addStaff = staffCount > 1;
+      const setupPrinter = printerCount > 0;
+      const takeFirstBill = invoiceCount > 0;
+      const inviteManager = managerCount > 0;
+
+      return {
+        addMenu,
+        addStaff,
+        setupPrinter,
+        takeFirstBill,
+        inviteManager,
+        allDone: addMenu && addStaff && setupPrinter && takeFirstBill && inviteManager,
+        outletCode: firstOutlet?.code ?? null,
+      };
+    });
+  }
+
+  private defaultSampleItems(businessType: BusinessType): SampleMenuItemDto[] {
+    if (businessType === BusinessType.CLOUD_KITCHEN) {
+      return [
+        { category: 'Bowls', name: 'Paneer Tikka Rice Bowl', pricePaise: 24900 },
+        { category: 'Bowls', name: 'Butter Chicken Bowl', pricePaise: 27900 },
+        { category: 'Sides', name: 'Masala Fries', pricePaise: 12900 },
+        { category: 'Beverages', name: 'Mint Chaas', pricePaise: 7900 },
+      ];
+    }
+    if (businessType === BusinessType.HYBRID) {
+      return [
+        { category: 'Starters', name: 'Crispy Veg Spring Roll', pricePaise: 18900 },
+        { category: 'Mains', name: 'Dal Makhani Combo', pricePaise: 26900 },
+        { category: 'Breads', name: 'Butter Naan', pricePaise: 5900 },
+        { category: 'Beverages', name: 'Fresh Lime Soda', pricePaise: 8900 },
+      ];
+    }
+    return [
+      { category: 'Starters', name: 'Paneer Tikka', pricePaise: 24900 },
+      { category: 'Mains', name: 'Butter Chicken', pricePaise: 32900 },
+      { category: 'Breads', name: 'Garlic Naan', pricePaise: 6900 },
+      { category: 'Beverages', name: 'Cold Coffee', pricePaise: 14900 },
+    ];
   }
 
   private async assertOwner(actor: AuthenticatedUser, ip: string): Promise<void> {

@@ -58,7 +58,7 @@ export async function fetchPosMenu(
 ): Promise<PosMenuResponse> {
   const params = new URLSearchParams({
     outletId,
-    channelCode: channelCode.trim().toUpperCase(),
+    channel: channelCode.trim().toUpperCase(),
   });
   const menu = await apiFetch<PosMenuResponse>(`/menu/pos?${params.toString()}`);
   await writeCachedMenu(outletId, channelCode, menu);
@@ -378,5 +378,70 @@ export async function printDayCloseReport(
 ): Promise<PrintDayCloseResponse> {
   return apiFetch<PrintDayCloseResponse>(`/day-sessions/${sessionId}/print`, {
     method: 'POST',
+  });
+}
+
+export interface AttendanceRecordSummary {
+  id: string;
+  businessDate: string;
+  clockInAt: string;
+  clockOutAt: string | null;
+  source: string;
+  isLate: boolean;
+  workedMinutes: number | null;
+}
+
+export interface MyAttendanceResponse {
+  open: AttendanceRecordSummary | null;
+  recent: AttendanceRecordSummary[];
+  shift: { id: string; name: string; startTime: string; endTime: string } | null;
+  businessDate: string;
+  todayWorkedMinutes: number;
+}
+
+export async function fetchMyAttendance(): Promise<MyAttendanceResponse> {
+  return apiFetch<MyAttendanceResponse>('/attendance/me');
+}
+
+export async function clockInAttendance(): Promise<AttendanceRecordSummary> {
+  return apiFetch<AttendanceRecordSummary>('/attendance/clock-in', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function clockOutAttendance(): Promise<AttendanceRecordSummary> {
+  return apiFetch<AttendanceRecordSummary>('/attendance/clock-out', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export interface PosSupportTicket {
+  id: string;
+  subject: string;
+  category: string;
+  status: string;
+  createdAt: string;
+}
+
+export async function listSupportTickets(): Promise<PosSupportTicket[]> {
+  return apiFetch<PosSupportTicket[]>('/support/tickets');
+}
+
+export async function createSupportTicket(payload: {
+  subject: string;
+  message: string;
+  category: 'BILLING' | 'PRINTING' | 'MENU' | 'ACCOUNT' | 'OTHER';
+  outletId?: string;
+}): Promise<PosSupportTicket> {
+  return apiFetch<PosSupportTicket>('/support/tickets', {
+    method: 'POST',
+    body: JSON.stringify({
+      ...payload,
+      app: 'pos',
+      appVersion: '1.0.0',
+      currentPage: typeof window !== 'undefined' ? window.location.pathname : '/',
+    }),
   });
 }

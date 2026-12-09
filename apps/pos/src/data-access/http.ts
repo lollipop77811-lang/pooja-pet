@@ -10,6 +10,21 @@ let connectionState: ConnectionState =
 
 const connectionListeners = new Set<(state: ConnectionState) => void>();
 
+export interface PosEntitlementError {
+  code: string;
+  message: string;
+}
+const entitlementErrorListeners = new Set<(err: PosEntitlementError) => void>();
+
+export function subscribeEntitlementError(
+  listener: (err: PosEntitlementError) => void,
+): () => void {
+  entitlementErrorListeners.add(listener);
+  return () => {
+    entitlementErrorListeners.delete(listener);
+  };
+}
+
 export function setAccessToken(token: string | null): void {
   inMemoryAccessToken = token;
 }
@@ -147,6 +162,18 @@ export async function apiFetch<T>(
       }
     } catch {
       // Ignore non-JSON error bodies
+    }
+    if (res.status === 403 && parsedBody && typeof parsedBody === 'object') {
+      const code = (parsedBody as { code?: unknown }).code;
+      if (
+        code === 'PLAN_LIMIT' ||
+        code === 'MODULE_NOT_IN_PLAN' ||
+        code === 'ACCOUNT_READ_ONLY'
+      ) {
+        for (const listener of entitlementErrorListeners) {
+          listener({ code, message });
+        }
+      }
     }
     throw new ApiError(res.status, message, parsedBody);
   }

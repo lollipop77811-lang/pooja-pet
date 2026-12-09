@@ -48,3 +48,12 @@ Rules that never change:
 44. Stock cost uses the weighted average cost per outlet, recalculated on every purchase.
 45. Sales deduct stock when an invoice is issued, through an outbox event processed by a background job, idempotent per invoice. Billing never waits for or fails because of inventory. Credit notes reverse the deduction.
 46. A business day can be closed once per outlet; a closed day is read-only. Reopening needs the Owner and is audit-logged.
+
+## Staff, salary and platform rules (added in Stage 6)
+50. Attendance times are stored in UTC and shown in IST. A staff member can have only one open clock-in. Manual corrections need a reason and are audit-logged.
+51. Salary maths uses integer paise; days are counted in half-day units (integers). Salary amounts are visible only with salary.view (Owner). A finalized salary sheet is read-only; changes need reopening by the Owner, audit-logged.
+52. Plan limits and modules are checked in ONE place: EntitlementService. Every create action that a plan limits (outlets, users) calls it.
+53. Subscription state changes only from verified Razorpay webhooks (signature checked, processed once per event id) or Super Admin actions. Client-side payment success is never trusted on its own.
+54. A suspended (read-only) tenant can still log in, view and export its data, but cannot create orders, bills or other new records.
+55. Every Super Admin action is audit-logged with the admin's id; login-as needs a reason, lasts at most 30 minutes, and appears in the customer's own audit log.
+56. Platform invoices (what we bill our customers) use their own gapless series and never mix with customers' restaurant invoices.

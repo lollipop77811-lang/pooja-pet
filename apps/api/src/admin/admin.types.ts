@@ -1,19 +1,24 @@
-import type { TenantStatus } from '@prisma/client';
+import type { SuperAdminRole, TenantStatus } from '@prisma/client';
 import type { Request } from 'express';
 
 export const SUPER_ADMIN_JWT_AUDIENCE = 'super-admin';
+export const ADMIN_IDLE_TIMEOUT_SECONDS = 30 * 60;
 
 export interface SuperAdminJwtPayload {
   sub: string;
   adminId: string;
   email: string;
-  tokenType: 'super_admin';
+  role?: SuperAdminRole;
+  jti?: string;
+  tokenType: 'super_admin' | 'super_admin_totp_challenge';
   aud?: string | string[];
 }
 
 export interface AuthenticatedSuperAdmin {
   adminId: string;
   email: string;
+  role: SuperAdminRole;
+  jti?: string;
 }
 
 export type RequestWithSuperAdmin = Request & {
@@ -21,10 +26,14 @@ export type RequestWithSuperAdmin = Request & {
 };
 
 export interface AdminLoginResponse {
-  accessToken: string;
+  requiresTotp?: boolean;
+  challengeToken?: string;
+  accessToken?: string;
   admin: {
     id: string;
     email: string;
+    role: SuperAdminRole;
+    totpEnabled: boolean;
   };
 }
 

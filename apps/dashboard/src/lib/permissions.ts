@@ -16,6 +16,14 @@ export type SidebarItemId =
   | "inventory-recipes"
   | "outlets"
   | "staff"
+  | "attendance-today"
+  | "attendance-month"
+  | "attendance-roster"
+  | "payroll-structures"
+  | "payroll-advances"
+  | "payroll-sheets"
+  | "settings-staff"
+  | "settings-subscription"
   | "settings"
   | "audit-log";
 
@@ -128,6 +136,54 @@ export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
     label: "Staff",
     href: "/app/staff",
     requiredAnyPermissions: ["staff.manage"],
+  },
+  {
+    id: "attendance-today",
+    label: "Attendance today",
+    href: "/app/attendance/today",
+    requiredAnyPermissions: ["staff.manage"],
+  },
+  {
+    id: "attendance-month",
+    label: "Monthly attendance",
+    href: "/app/attendance/month",
+    requiredAnyPermissions: ["staff.manage"],
+  },
+  {
+    id: "attendance-roster",
+    label: "Shift roster",
+    href: "/app/attendance/roster",
+    requiredAnyPermissions: ["staff.manage"],
+  },
+  {
+    id: "payroll-structures",
+    label: "Salary structures",
+    href: "/app/payroll/structures",
+    requiredAnyPermissions: ["salary.view"],
+  },
+  {
+    id: "payroll-advances",
+    label: "Salary advances",
+    href: "/app/payroll/advances",
+    requiredAnyPermissions: ["salary.view"],
+  },
+  {
+    id: "payroll-sheets",
+    label: "Salary sheets",
+    href: "/app/payroll/sheets",
+    requiredAnyPermissions: ["salary.view"],
+  },
+  {
+    id: "settings-staff",
+    label: "Staff settings",
+    href: "/app/settings/staff",
+    requiredAnyPermissions: ["staff.manage"],
+  },
+  {
+    id: "settings-subscription",
+    label: "Subscription",
+    href: "/app/settings/subscription",
+    requiredAnyPermissions: ["settings.manage"],
   },
   {
     id: "settings",

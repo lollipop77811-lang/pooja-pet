@@ -3,11 +3,24 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Building2, CreditCard, LogOut, ShieldCheck } from "lucide-react";
+import {
+  Activity,
+  Building2,
+  CreditCard,
+  Flag,
+  LogOut,
+  ScrollText,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 
 const NAV_ITEMS = [
+  { href: "/dashboard", label: "Dashboard", icon: Activity },
   { href: "/tenants", label: "Tenants", icon: Building2 },
+  { href: "/leads", label: "Leads", icon: Users },
   { href: "/plans", label: "Plans", icon: CreditCard },
+  { href: "/feature-flags", label: "Feature Flags", icon: Flag },
+  { href: "/audit-logs", label: "Audit Log", icon: ScrollText },
 ] as const;
 
 export function AdminShell({ children }: { children: ReactNode }) {

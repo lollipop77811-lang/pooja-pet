@@ -8,7 +8,7 @@ import { MenuSetupModule } from './menu-setup/menu-setup.module.js';
 import { RedisIoAdapter } from './realtime/redis-io.adapter.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   const redisIoAdapter = new RedisIoAdapter(app);
   await redisIoAdapter.connectToRedis();
   app.useWebSocketAdapter(redisIoAdapter);

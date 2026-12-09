@@ -19,6 +19,7 @@ import {
   CurrentUser,
 } from '../auth/decorators/current-user.decorator.js';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator.js';
+import { RequireModule } from '../entitlement/decorators/require-module.decorator.js';
 import { PrintingService } from '../printing/printing.service.js';
 import {
   CreateKitchenStationDto,
@@ -37,6 +38,7 @@ import {
   type StationRoutesResponse,
 } from './kitchen.service.js';
 
+@RequireModule('kds')
 @Controller()
 export class KitchenController {
   constructor(

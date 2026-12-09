@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  ActivationEventType,
   ApprovalAction,
   type CashMovement,
   CashMovementType,
@@ -431,6 +432,13 @@ export class DayCloseService {
         ip,
         tx,
       });
+
+      await this.auditService.recordActivationEvent(
+        user.tenantId,
+        ActivationEventType.FIRST_DAY_CLOSED,
+        { sessionId: closed.id, outletId: outlet.id, businessDate: session.businessDate },
+        tx,
+      );
 
       return closed;
     });

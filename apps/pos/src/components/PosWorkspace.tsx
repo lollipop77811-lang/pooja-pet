@@ -9,10 +9,15 @@ import type {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ConnectionState } from '../data-access/http.ts';
 import {
+  createSupportTicket,
   fetchCurrentDaySession,
   fetchMenuVersion,
+  fetchMyAttendance,
   fetchPosMenu,
+  listSupportTickets,
   loadPosMenuWithCache,
+  type MyAttendanceResponse,
+  type PosSupportTicket,
   reprintKot,
 } from '../data-access/pos-api.ts';
 import {
@@ -96,6 +101,21 @@ export function PosWorkspace({
   const [printFailures, setPrintFailures] = useState<PrintFailedRealtimePayload[]>([]);
   const [daySession, setDaySession] = useState<CurrentDaySessionResponse | null>(null);
   const [openDayModalRequested, setOpenDayModalRequested] = useState(false);
+  const [myAttendance, setMyAttendance] = useState<MyAttendanceResponse | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [showFirstVisitTips, setShowFirstVisitTips] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('pos_first_visit_tips_dismissed') !== '1';
+    } catch {
+      return false;
+    }
+  });
+  const [tickets, setTickets] = useState<PosSupportTicket[]>([]);
+  const [ticketSubject, setTicketSubject] = useState('');
+  const [ticketCategory, setTicketCategory] = useState<'BILLING' | 'PRINTING' | 'MENU' | 'ACCOUNT' | 'OTHER'>('OTHER');
+  const [ticketMessage, setTicketMessage] = useState('');
+  const [ticketBusy, setTicketBusy] = useState(false);
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
@@ -114,6 +134,23 @@ export function PosWorkspace({
   useEffect(() => {
     void refreshDaySession();
   }, [refreshDaySession]);
+
+  useEffect(() => {
+    let active = true;
+    const loadAtt = () => {
+      fetchMyAttendance()
+        .then((res) => {
+          if (active) setMyAttendance(res);
+        })
+        .catch(() => undefined);
+    };
+    loadAtt();
+    const timer = window.setInterval(loadAtt, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     const playReadySound = () => {
@@ -234,9 +271,33 @@ export function PosWorkspace({
         </nav>
 
         <div className="flex items-center gap-2">
-          <span className="text-sm text-slate-300 hidden lg:inline">
-            {me.user.name} ({me.role.name})
-          </span>
+          <div className="hidden lg:flex flex-col items-end text-right leading-tight mr-1">
+            <span className="text-sm text-slate-200 font-medium">
+              {me.user.name} ({me.role.name})
+            </span>
+            {myAttendance && (
+              <span
+                data-testid="pos-user-attendance"
+                className="text-[11px] text-slate-400"
+              >
+                {myAttendance.shift
+                  ? `${myAttendance.shift.name} (${myAttendance.shift.startTime}–${myAttendance.shift.endTime})`
+                  : 'No shift'}{' '}
+                · Worked {Math.floor(myAttendance.todayWorkedMinutes / 60)}h{' '}
+                {myAttendance.todayWorkedMinutes % 60}m
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setHelpOpen(true);
+              void listSupportTickets().then(setTickets).catch(() => undefined);
+            }}
+            className="h-11 px-4 rounded-xl border border-slate-700 hover:bg-slate-800 text-sm font-semibold text-slate-200 cursor-pointer"
+          >
+            Help
+          </button>
           <button
             type="button"
             onClick={onLock}
@@ -255,6 +316,36 @@ export function PosWorkspace({
       </header>
 
       {/* Banners */}
+      {showFirstVisitTips && (
+        <div
+          data-testid="pos-first-visit-tips"
+          className="bg-sky-950 border-b border-sky-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm text-sky-100"
+        >
+          <div className="space-y-0.5">
+            <p className="font-semibold text-sky-200">
+              Quick tips for your first order
+            </p>
+            <p className="text-xs text-sky-200/90">
+              1. Tap menu items to add them to the cart · 2. Click Send to Kitchen (KOT) · 3. Open Billing to settle &amp; print the receipt.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setShowFirstVisitTips(false);
+              try {
+                window.localStorage.setItem('pos_first_visit_tips_dismissed', '1');
+              } catch {
+                // Ignore storage errors
+              }
+            }}
+            className="h-9 px-3 rounded-lg bg-sky-800 hover:bg-sky-700 text-xs font-semibold text-white cursor-pointer"
+          >
+            Got it
+          </button>
+        </div>
+      )}
+
       {connection === 'offline' && (
         <div
           role="status"
@@ -507,6 +598,115 @@ export function PosWorkspace({
             onDismiss={() => setOpenDayModalRequested(false)}
           />
         )}
+      {helpOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-6 text-white space-y-4 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Help &amp; Support</h2>
+              <button
+                type="button"
+                onClick={() => setHelpOpen(false)}
+                className="text-sm text-slate-400 hover:text-white cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+            <div className="flex gap-2">
+              <a
+                href={import.meta.env.VITE_HELP_CENTRE_URL || 'https://help.poojapos.in'}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium hover:bg-slate-800"
+              >
+                Help Centre
+              </a>
+              <a
+                href={`https://wa.me/${import.meta.env.VITE_SUPPORT_WHATSAPP || '919999999999'}?text=${encodeURIComponent(
+                  `Hi Pooja POS Support, need help on POS (Outlet code: ${outlet.code})`,
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
+              >
+                WhatsApp Support
+              </a>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setTicketBusy(true);
+                void createSupportTicket({
+                  subject: ticketSubject.trim(),
+                  message: ticketMessage.trim(),
+                  category: ticketCategory,
+                  outletId: outlet.id,
+                })
+                  .then(() => {
+                    setTicketSubject('');
+                    setTicketMessage('');
+                    showToast('Support ticket submitted');
+                    return listSupportTickets().then(setTickets);
+                  })
+                  .finally(() => setTicketBusy(false));
+              }}
+              className="space-y-3"
+            >
+              <select
+                value={ticketCategory}
+                onChange={(e) =>
+                  setTicketCategory(
+                    e.target.value as 'BILLING' | 'PRINTING' | 'MENU' | 'ACCOUNT' | 'OTHER',
+                  )
+                }
+                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm"
+              >
+                <option value="BILLING">BILLING</option>
+                <option value="PRINTING">PRINTING</option>
+                <option value="MENU">MENU</option>
+                <option value="ACCOUNT">ACCOUNT</option>
+                <option value="OTHER">OTHER</option>
+              </select>
+              <input
+                value={ticketSubject}
+                onChange={(e) => setTicketSubject(e.target.value)}
+                placeholder="Subject"
+                required
+                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm"
+              />
+              <textarea
+                value={ticketMessage}
+                onChange={(e) => setTicketMessage(e.target.value)}
+                placeholder="Describe the issue..."
+                rows={3}
+                required
+                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={ticketBusy}
+                className="w-full rounded-lg bg-orange-500 py-2 text-sm font-semibold text-slate-950 hover:bg-orange-400 cursor-pointer"
+              >
+                {ticketBusy ? 'Submitting...' : 'Submit Ticket'}
+              </button>
+            </form>
+            {tickets.length > 0 && (
+              <div className="border-t border-slate-800 pt-3 space-y-1.5">
+                <p className="text-xs font-semibold text-slate-400 uppercase">Recent Tickets</p>
+                {tickets.map((t) => (
+                  <div key={t.id} className="flex justify-between text-xs text-slate-200">
+                    <span className="truncate">{t.subject}</span>
+                    <span className="text-slate-400">{t.status}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

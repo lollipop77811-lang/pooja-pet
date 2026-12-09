@@ -7,6 +7,11 @@ export interface AuthenticatedUser {
   role: string;
   permissions: string[];
   outletId?: string;
+  impersonatedBy?: string;
+  impersonatedByName?: string;
+  impersonationMode?: 'READ_ONLY' | 'FULL';
+  impersonationReason?: string;
+  impersonationExpiresAt?: string;
 }
 
 export interface RequestWithUser extends Request {

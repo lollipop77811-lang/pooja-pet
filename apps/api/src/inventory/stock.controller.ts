@@ -18,6 +18,7 @@ import {
   CurrentUser,
 } from '../auth/decorators/current-user.decorator.js';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator.js';
+import { RequireModule } from '../entitlement/decorators/require-module.decorator.js';
 import {
   CreateAdjustmentDto,
   CreateOpeningStockDto,
@@ -33,6 +34,7 @@ import {
 import { StockOutboxService } from './stock-outbox.service.js';
 import { StockService } from './stock.service.js';
 
+@RequireModule('inventory')
 @Controller()
 export class StockController {
   constructor(

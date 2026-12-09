@@ -101,8 +101,22 @@ export type AuthorizedApiResult<T> =
       status: "error";
       statusCode: number;
       message: string;
+      code?: string;
+      upgradeUrl?: string;
       refreshedTokens: AuthTokenPair | null;
     };
+
+function extractApiErrorExtras(payload: unknown): {
+  code?: string;
+  upgradeUrl?: string;
+} {
+  if (!payload || typeof payload !== "object") return {};
+  const obj = payload as Record<string, unknown>;
+  return {
+    ...(typeof obj.code === "string" ? { code: obj.code } : {}),
+    ...(typeof obj.upgradeUrl === "string" ? { upgradeUrl: obj.upgradeUrl } : {}),
+  };
+}
 
 async function callBackendWithAccessToken(
   path: string,
@@ -157,6 +171,7 @@ export async function fetchApiWithSession<T>(
           status: "error",
           statusCode: firstAttempt.status,
           message: extractApiErrorMessage(firstAttempt.payload, fallbackError),
+          ...extractApiErrorExtras(firstAttempt.payload),
           refreshedTokens: null,
         };
       }
@@ -193,6 +208,7 @@ export async function fetchApiWithSession<T>(
       status: "error",
       statusCode: retryAttempt.status,
       message: extractApiErrorMessage(retryAttempt.payload, fallbackError),
+      ...extractApiErrorExtras(retryAttempt.payload),
       refreshedTokens: refreshed,
     };
   } catch {

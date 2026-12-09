@@ -9,6 +9,7 @@ import type { Prisma, UserStatus } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator.js';
+import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateStaffDto, SetPinDto, UpdateStaffDto } from './dto/staff.dto.js';
 
@@ -51,6 +52,7 @@ export class StaffService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly entitlementService: EntitlementService,
   ) {}
 
   async create(
@@ -58,6 +60,8 @@ export class StaffService {
     dto: CreateStaffDto,
     ip: string,
   ): Promise<StaffMemberResponse> {
+    await this.entitlementService.assertCanCreateUser(actor.tenantId);
+
     const username = dto.username.trim();
     const uniqueOutletIds = [...new Set(dto.outletIds)];
 

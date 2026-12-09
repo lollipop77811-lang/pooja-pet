@@ -22,6 +22,7 @@ import {
   CurrentUser,
 } from '../auth/decorators/current-user.decorator.js';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator.js';
+import { RequireModule } from '../entitlement/decorators/require-module.decorator.js';
 import {
   CreateIngredientDto,
   CreateIngredientUnitDto,
@@ -35,6 +36,7 @@ import {
   type UploadedIngredientFile,
 } from './ingredients.service.js';
 
+@RequireModule('inventory')
 @Controller('ingredients')
 export class IngredientsController {
   constructor(private readonly ingredientsService: IngredientsService) {}

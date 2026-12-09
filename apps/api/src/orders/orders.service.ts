@@ -7,6 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import {
+  ActivationEventType,
   type Approval,
   ApprovalAction,
   type BusinessType,
@@ -1153,6 +1154,13 @@ export class OrdersService {
       ip,
       tx,
     });
+
+    await this.auditService.recordActivationEvent(
+      user.tenantId,
+      ActivationEventType.FIRST_BILL,
+      { invoiceId: invoice.id, outletId: outlet.id },
+      tx,
+    );
 
     return invoice;
   }

@@ -105,7 +105,7 @@ export async function POST(request: Request) {
     {
       method: "PATCH",
       body: JSON.stringify({
-        currentStep: 4,
+        currentStep: 5,
         completedSteps,
       }),
     },

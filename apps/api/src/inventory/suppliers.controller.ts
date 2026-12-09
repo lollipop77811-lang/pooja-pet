@@ -17,9 +17,11 @@ import {
   CurrentUser,
 } from '../auth/decorators/current-user.decorator.js';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator.js';
+import { RequireModule } from '../entitlement/decorators/require-module.decorator.js';
 import { CreateSupplierDto, UpdateSupplierDto } from './dto/inventory.dto.js';
 import { SuppliersService } from './suppliers.service.js';
 
+@RequireModule('inventory')
 @Controller('suppliers')
 export class SuppliersController {
   constructor(private readonly suppliersService: SuppliersService) {}

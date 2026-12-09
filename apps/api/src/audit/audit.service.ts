@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { AuditLog, Prisma } from '@prisma/client';
+import { ActivationEventType, type AuditLog, type Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { GetAuditLogsQueryDto } from './dto/audit.dto.js';
 
@@ -61,6 +61,35 @@ export class AuditService {
 
     await this.prisma.withTenant(params.tenantId, async (tx) => {
       await tx.auditLog.create({ data });
+    });
+  }
+
+  async recordActivationEvent(
+    tenantId: string,
+    eventType: ActivationEventType,
+    metadata?: Record<string, unknown>,
+    tx?: Prisma.TransactionClient,
+  ): Promise<void> {
+    const sanitized = this.sanitizeValue(metadata ?? {}) as Prisma.InputJsonValue;
+    const row = {
+      tenantId,
+      eventType,
+      metadata: sanitized,
+    };
+
+    if (tx) {
+      await tx.activationEvent.createMany({
+        data: [row],
+        skipDuplicates: true,
+      });
+      return;
+    }
+
+    await this.prisma.withTenant(tenantId, async (tenantTx) => {
+      await tenantTx.activationEvent.createMany({
+        data: [row],
+        skipDuplicates: true,
+      });
     });
   }
 

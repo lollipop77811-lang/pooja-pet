@@ -50,14 +50,55 @@ const STEP_META: Array<{
   {
     step: 3,
     title: "Menu",
-    description: "Get ready to set up your menu items.",
+    description: "Add your menu using Excel import, a sample menu, or manual entry.",
   },
   {
     step: 4,
     title: "Add your first staff member",
     description: "Create a login and POS PIN for a team member.",
   },
+  {
+    step: 5,
+    title: "Printer (optional)",
+    description: "Connect a receipt printer or virtual test printer.",
+  },
+  {
+    step: 6,
+    title: "Take your first order",
+    description: "Open the POS with your outlet code and print your first bill.",
+  },
 ];
+
+interface EditableMenuRow {
+  category: string;
+  name: string;
+  priceRupees: string;
+}
+
+function getDefaultSampleMenu(businessType: BusinessType): EditableMenuRow[] {
+  if (businessType === "CLOUD_KITCHEN") {
+    return [
+      { category: "Bowls", name: "Paneer Tikka Rice Bowl", priceRupees: "249" },
+      { category: "Bowls", name: "Butter Chicken Bowl", priceRupees: "279" },
+      { category: "Sides", name: "Masala Fries", priceRupees: "129" },
+      { category: "Beverages", name: "Mint Chaas", priceRupees: "79" },
+    ];
+  }
+  if (businessType === "HYBRID") {
+    return [
+      { category: "Starters", name: "Crispy Veg Spring Roll", priceRupees: "189" },
+      { category: "Mains", name: "Dal Makhani Combo", priceRupees: "269" },
+      { category: "Breads", name: "Butter Naan", priceRupees: "59" },
+      { category: "Beverages", name: "Fresh Lime Soda", priceRupees: "89" },
+    ];
+  }
+  return [
+    { category: "Starters", name: "Paneer Tikka", priceRupees: "249" },
+    { category: "Mains", name: "Butter Chicken", priceRupees: "329" },
+    { category: "Breads", name: "Garlic Naan", priceRupees: "69" },
+    { category: "Beverages", name: "Cold Coffee", priceRupees: "149" },
+  ];
+}
 
 const BUSINESS_TYPES: Array<{
   value: BusinessType;
@@ -171,6 +212,22 @@ export function OnboardingWizard({
   const [staffRoleId, setStaffRoleId] = useState(defaultRoleId);
   const [staffPin, setStaffPin] = useState("");
 
+  // Step 3 state (Menu)
+  const [menuMode, setMenuMode] = useState<"sample" | "import" | "manual">("sample");
+  const [sampleRows, setSampleRows] = useState<EditableMenuRow[]>(() =>
+    getDefaultSampleMenu(initialData.outlet?.businessType ?? "RESTAURANT")
+  );
+  const [manualCategory, setManualCategory] = useState("Mains");
+  const [manualName, setManualName] = useState("");
+  const [manualPrice, setManualPrice] = useState("199");
+
+  // Step 5 state (Printer)
+  const [printerName, setPrinterName] = useState("Receipt Printer");
+  const [printerType, setPrinterType] = useState<"VIRTUAL" | "NETWORK_TCP" | "USB_AGENT">("VIRTUAL");
+  const [printerWidth, setPrinterWidth] = useState<"80" | "58">("80");
+  const [printerHost, setPrinterHost] = useState("");
+  const [printerPort, setPrinterPort] = useState("9100");
+
   useEffect(() => {
     if (!needsCookieSync) {
       return;
@@ -180,7 +237,7 @@ export function OnboardingWizard({
 
   const currentMeta =
     STEP_META.find((item) => item.step === data.currentStep) ?? STEP_META[0];
-  const progressPercent = Math.round((data.currentStep / 4) * 100);
+  const progressPercent = Math.round((data.currentStep / 6) * 100);
 
   async function handleSignOut() {
     setIsBusy(true);
@@ -250,7 +307,7 @@ export function OnboardingWizard({
       const nextSkipped = Array.from(
         new Set([...data.skippedSteps, step])
       ) as OnboardingStep[];
-      const nextStep = (step < 4 ? step + 1 : 4) as OnboardingStep;
+      const nextStep = (step < 6 ? step + 1 : 6) as OnboardingStep;
       await patchOnboarding({
         currentStep: nextStep,
         skippedSteps: nextSkipped,
@@ -270,8 +327,8 @@ export function OnboardingWizard({
     setIsBusy(true);
     try {
       await patchOnboarding({
-        currentStep: 4,
-        skippedSteps: [1, 2, 3, 4],
+        currentStep: 6,
+        skippedSteps: [1, 2, 3, 4, 5, 6],
       });
     } catch {
       setError("Network error. Please try again.");
@@ -469,6 +526,109 @@ export function OnboardingWizard({
     }
   }
 
+  async function handleApplyMenuItems(rows: EditableMenuRow[]) {
+    if (isBusy) return;
+    setError(null);
+
+    const parsedItems = rows
+      .map((row) => ({
+        category: row.category.trim(),
+        name: row.name.trim(),
+        pricePaise: Math.round(Number(row.priceRupees) * 100),
+      }))
+      .filter((row) => row.category.length > 0 && row.name.length > 0 && row.pricePaise >= 100);
+
+    if (parsedItems.length === 0) {
+      setError("Please add at least one item with a valid price.");
+      return;
+    }
+
+    setIsBusy(true);
+    try {
+      const response = await fetch("/api/onboarding/sample-menu", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessType: data.outlet?.businessType ?? "RESTAURANT",
+          items: parsedItems,
+        }),
+      });
+      if (response.status === 401) {
+        router.replace("/login?expired=1");
+        return;
+      }
+      if (!response.ok) {
+        setError(await readErrorMessage(response, "Could not save menu items."));
+        return;
+      }
+      const updated = (await response.json()) as OnboardingResponse;
+      setData(updated);
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  async function handleStep5PrinterSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isBusy) return;
+    setError(null);
+
+    if (printerName.trim().length < 2) {
+      setError("Printer name must be at least 2 characters.");
+      return;
+    }
+
+    setIsBusy(true);
+    try {
+      const response = await fetch("/api/onboarding/printer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: printerName.trim(),
+          type: printerType,
+          paperWidthMm: Number(printerWidth),
+          host: printerType === "NETWORK_TCP" ? printerHost.trim() : undefined,
+          port: printerType === "NETWORK_TCP" ? Number(printerPort) || 9100 : undefined,
+        }),
+      });
+      if (response.status === 401) {
+        router.replace("/login?expired=1");
+        return;
+      }
+      if (!response.ok) {
+        setError(await readErrorMessage(response, "Could not save printer."));
+        return;
+      }
+      const updated = (await response.json()) as OnboardingResponse;
+      setData(updated);
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  async function handleFinishSetup() {
+    if (isBusy) return;
+    setError(null);
+    setIsBusy(true);
+    try {
+      const nextCompleted = Array.from(
+        new Set([...data.completedSteps, 6])
+      ) as OnboardingStep[];
+      await patchOnboarding({
+        currentStep: 6,
+        completedSteps: nextCompleted,
+      });
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-muted/30 px-4 py-8">
       <div className="w-full max-w-2xl space-y-6">
@@ -508,14 +668,14 @@ export function OnboardingWizard({
         {/* Progress Bar */}
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-            <span>Step {data.currentStep} of 4</span>
+            <span>Step {data.currentStep} of 6</span>
             <span>{progressPercent}%</span>
           </div>
           <div
             role="progressbar"
             aria-label="Onboarding progress"
             aria-valuemin={1}
-            aria-valuemax={4}
+            aria-valuemax={6}
             aria-valuenow={data.currentStep}
             className="h-2 w-full overflow-hidden rounded-full bg-muted"
           >
@@ -525,7 +685,7 @@ export function OnboardingWizard({
             />
           </div>
 
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {STEP_META.map((item) => {
               const isCompleted = data.completedSteps.includes(item.step);
               const isSkipped = data.skippedSteps.includes(item.step);
@@ -805,15 +965,146 @@ export function OnboardingWizard({
           {data.currentStep === 3 ? (
             <>
               <CardContent className="space-y-4">
-                <div className="rounded-lg border border-dashed bg-muted/40 p-6 text-center">
-                  <p className="text-base font-medium text-foreground">
-                    Menu setup arrives in the next update
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Skip this step for now and continue adding your first staff
-                    member.
-                  </p>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMenuMode("sample")}
+                    className={cn(
+                      "rounded-lg border px-3 py-2 text-xs font-medium transition-colors sm:text-sm",
+                      menuMode === "sample"
+                        ? "border-primary bg-primary/5 ring-1 ring-primary"
+                        : "border-border hover:bg-muted/50"
+                    )}
+                  >
+                    Use a sample menu
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMenuMode("import")}
+                    className={cn(
+                      "rounded-lg border px-3 py-2 text-xs font-medium transition-colors sm:text-sm",
+                      menuMode === "import"
+                        ? "border-primary bg-primary/5 ring-1 ring-primary"
+                        : "border-border hover:bg-muted/50"
+                    )}
+                  >
+                    Import from Excel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMenuMode("manual")}
+                    className={cn(
+                      "rounded-lg border px-3 py-2 text-xs font-medium transition-colors sm:text-sm",
+                      menuMode === "manual"
+                        ? "border-primary bg-primary/5 ring-1 ring-primary"
+                        : "border-border hover:bg-muted/50"
+                    )}
+                  >
+                    Add items manually
+                  </button>
                 </div>
+
+                {menuMode === "sample" ? (
+                  <div className="space-y-3">
+                    <p className="text-xs text-muted-foreground">
+                      Pre-filled for{" "}
+                      <strong>{data.outlet?.businessType ?? "RESTAURANT"}</strong>.
+                      Edit names or prices below before saving:
+                    </p>
+                    <div className="space-y-2">
+                      {sampleRows.map((row, idx) => (
+                        <div key={idx} className="grid grid-cols-12 gap-2">
+                          <Input
+                            aria-label={`Category ${idx + 1}`}
+                            value={row.category}
+                            onChange={(e) => {
+                              const next = [...sampleRows];
+                              next[idx] = { ...row, category: e.target.value };
+                              setSampleRows(next);
+                            }}
+                            placeholder="Category"
+                            className="col-span-4"
+                          />
+                          <Input
+                            aria-label={`Item name ${idx + 1}`}
+                            value={row.name}
+                            onChange={(e) => {
+                              const next = [...sampleRows];
+                              next[idx] = { ...row, name: e.target.value };
+                              setSampleRows(next);
+                            }}
+                            placeholder="Item name"
+                            className="col-span-5"
+                          />
+                          <Input
+                            aria-label={`Price ${idx + 1}`}
+                            type="number"
+                            min={1}
+                            value={row.priceRupees}
+                            onChange={(e) => {
+                              const next = [...sampleRows];
+                              next[idx] = { ...row, priceRupees: e.target.value };
+                              setSampleRows(next);
+                            }}
+                            placeholder="₹"
+                            className="col-span-3"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {menuMode === "import" ? (
+                  <div className="space-y-3 rounded-lg border bg-muted/30 p-4">
+                    <p className="text-sm font-medium">
+                      Bulk import your menu from Excel (.xlsx)
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Open the Excel importer in a new tab, upload your sheet, and
+                      then continue here.
+                    </p>
+                    <a
+                      href="/app/menu/import"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                    >
+                      Open Excel Menu Importer ↗
+                    </a>
+                  </div>
+                ) : null}
+
+                {menuMode === "manual" ? (
+                  <div className="space-y-3 rounded-lg border bg-muted/30 p-4">
+                    <p className="text-xs text-muted-foreground">
+                      Quickly add your first menu item now (you can add more from
+                      Menu anytime):
+                    </p>
+                    <div className="grid grid-cols-12 gap-2">
+                      <Input
+                        value={manualCategory}
+                        onChange={(e) => setManualCategory(e.target.value)}
+                        placeholder="Category"
+                        className="col-span-4"
+                      />
+                      <Input
+                        value={manualName}
+                        onChange={(e) => setManualName(e.target.value)}
+                        placeholder="Item name"
+                        className="col-span-5"
+                      />
+                      <Input
+                        type="number"
+                        min={1}
+                        value={manualPrice}
+                        onChange={(e) => setManualPrice(e.target.value)}
+                        placeholder="₹"
+                        className="col-span-3"
+                      />
+                    </div>
+                  </div>
+                ) : null}
 
                 {error ? (
                   <div
@@ -836,23 +1127,69 @@ export function OnboardingWizard({
                   Back
                 </Button>
 
-                <Button
-                  type="button"
-                  onClick={() => void handleSkipStep(3)}
-                  disabled={isBusy}
-                >
-                  {isBusy ? (
-                    <>
-                      <Loader2 className="mr-2 size-4 animate-spin" />
-                      Continuing...
-                    </>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => void handleSkipStep(3)}
+                    disabled={isBusy}
+                  >
+                    <SkipForward className="mr-1.5 size-4" />
+                    Skip
+                  </Button>
+                  {menuMode === "sample" ? (
+                    <Button
+                      type="button"
+                      onClick={() => void handleApplyMenuItems(sampleRows)}
+                      disabled={isBusy}
+                    >
+                      {isBusy ? (
+                        <>
+                          <Loader2 className="mr-2 size-4 animate-spin" />
+                          Saving menu...
+                        </>
+                      ) : (
+                        <>
+                          Use sample menu &amp; continue
+                          <ArrowRight className="ml-1.5 size-4" />
+                        </>
+                      )}
+                    </Button>
+                  ) : menuMode === "manual" ? (
+                    <Button
+                      type="button"
+                      onClick={() =>
+                        void handleApplyMenuItems([
+                          {
+                            category: manualCategory,
+                            name: manualName,
+                            priceRupees: manualPrice,
+                          },
+                        ])
+                      }
+                      disabled={isBusy}
+                    >
+                      Save item &amp; continue
+                      <ArrowRight className="ml-1.5 size-4" />
+                    </Button>
                   ) : (
-                    <>
-                      <SkipForward className="mr-1.5 size-4" />
-                      Skip
-                    </>
+                    <Button
+                      type="button"
+                      onClick={() =>
+                        void patchOnboarding({
+                          currentStep: 4,
+                          completedSteps: Array.from(
+                            new Set([...data.completedSteps, 3])
+                          ) as OnboardingStep[],
+                        })
+                      }
+                      disabled={isBusy}
+                    >
+                      Continue
+                      <ArrowRight className="ml-1.5 size-4" />
+                    </Button>
                   )}
-                </Button>
+                </div>
               </CardFooter>
             </>
           ) : null}
@@ -972,6 +1309,194 @@ export function OnboardingWizard({
                 </div>
               </CardFooter>
             </form>
+          ) : null}
+
+          {data.currentStep === 5 ? (
+            <form onSubmit={handleStep5PrinterSubmit} noValidate>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="printerName">Printer name</Label>
+                  <Input
+                    id="printerName"
+                    value={printerName}
+                    onChange={(e) => setPrinterName(e.target.value)}
+                    placeholder="Receipt Printer"
+                    required
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="printerType">Connection type</Label>
+                    <select
+                      id="printerType"
+                      value={printerType}
+                      onChange={(e) =>
+                        setPrinterType(
+                          e.target.value as "VIRTUAL" | "NETWORK_TCP" | "USB_AGENT"
+                        )
+                      }
+                      className="flex h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm"
+                    >
+                      <option value="VIRTUAL">Virtual Printer (for testing)</option>
+                      <option value="NETWORK_TCP">Network LAN (TCP)</option>
+                      <option value="USB_AGENT">USB Print Agent</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="printerWidth">Paper width</Label>
+                    <select
+                      id="printerWidth"
+                      value={printerWidth}
+                      onChange={(e) =>
+                        setPrinterWidth(e.target.value as "80" | "58")
+                      }
+                      className="flex h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm"
+                    >
+                      <option value="80">80 mm</option>
+                      <option value="58">58 mm</option>
+                    </select>
+                  </div>
+                </div>
+
+                {printerType === "NETWORK_TCP" ? (
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="col-span-2 space-y-2">
+                      <Label htmlFor="printerHost">Printer IP address</Label>
+                      <Input
+                        id="printerHost"
+                        value={printerHost}
+                        onChange={(e) => setPrinterHost(e.target.value)}
+                        placeholder="192.168.1.50"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="printerPort">Port</Label>
+                      <Input
+                        id="printerPort"
+                        value={printerPort}
+                        onChange={(e) => setPrinterPort(e.target.value)}
+                        placeholder="9100"
+                      />
+                    </div>
+                  </div>
+                ) : null}
+
+                {error ? (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                  >
+                    {error}
+                  </div>
+                ) : null}
+              </CardContent>
+
+              <CardFooter className="justify-between gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleBack}
+                  disabled={isBusy}
+                >
+                  <ArrowLeft className="mr-1.5 size-4" />
+                  Back
+                </Button>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => void handleSkipStep(5)}
+                    disabled={isBusy}
+                  >
+                    Skip step
+                  </Button>
+                  <Button type="submit" disabled={isBusy}>
+                    {isBusy ? (
+                      <>
+                        <Loader2 className="mr-2 size-4 animate-spin" />
+                        Saving...
+                      </>
+                    ) : (
+                      <>
+                        Save printer
+                        <ArrowRight className="ml-1.5 size-4" />
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </CardFooter>
+            </form>
+          ) : null}
+
+          {data.currentStep === 6 ? (
+            <>
+              <CardContent className="space-y-4">
+                <div className="rounded-lg border bg-muted/30 p-5 text-center space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    Your outlet code is:
+                  </p>
+                  <p className="text-2xl font-bold tracking-widest text-foreground">
+                    {data.outlet?.code ?? "------"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Open the POS in a new tab with your outlet code pre-filled,
+                    sign in with your staff PIN, and print your first bill.
+                  </p>
+                  <div className="pt-2">
+                    <a
+                      href={`${(process.env.NEXT_PUBLIC_POS_URL || "http://localhost:5173").replace(/\/+$/, "")}?outlet=${encodeURIComponent(data.outlet?.code ?? "")}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90"
+                    >
+                      Open POS in new tab ↗
+                    </a>
+                  </div>
+                </div>
+
+                {error ? (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                  >
+                    {error}
+                  </div>
+                ) : null}
+              </CardContent>
+
+              <CardFooter className="justify-between gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleBack}
+                  disabled={isBusy}
+                >
+                  <ArrowLeft className="mr-1.5 size-4" />
+                  Back
+                </Button>
+
+                <Button
+                  type="button"
+                  onClick={() => void handleFinishSetup()}
+                  disabled={isBusy}
+                >
+                  {isBusy ? (
+                    <>
+                      <Loader2 className="mr-2 size-4 animate-spin" />
+                      Finishing...
+                    </>
+                  ) : (
+                    <>
+                      Finish setup &amp; go to dashboard
+                      <Check className="ml-1.5 size-4" />
+                    </>
+                  )}
+                </Button>
+              </CardFooter>
+            </>
           ) : null}
         </Card>
       </div>

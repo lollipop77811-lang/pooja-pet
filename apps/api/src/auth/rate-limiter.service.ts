@@ -53,6 +53,13 @@ export class RateLimiterService {
     await this.consumeLimit(`ratelimit:pin:ip:${ip}`, this.pinIpMax, this.windowSeconds);
   }
 
+  async checkLeadRateLimit(phone: string, ip: string): Promise<void> {
+    const leadIpMax = Number(process.env.LEAD_RATE_LIMIT_IP_MAX ?? 5);
+    const leadPhoneMax = Number(process.env.LEAD_RATE_LIMIT_PHONE_MAX ?? 3);
+    await this.consumeLimit(`ratelimit:lead:ip:${ip}`, leadIpMax, this.windowSeconds);
+    await this.consumeLimit(`ratelimit:lead:phone:${phone}`, leadPhoneMax, this.windowSeconds);
+  }
+
   async isPinLocked(tenantId: string, userId: string): Promise<boolean> {
     const key = this.pinLockoutKey(tenantId, userId);
     const raw = await this.redis.get(key);

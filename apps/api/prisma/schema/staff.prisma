@@ -1,0 +1,294 @@
+enum AttendanceSource {
+  POS_PIN
+  MANUAL
+  AUTO_CLOSE
+}
+
+// 54. shift
+model Shift {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  outletId     String    @map("outlet_id") @db.Uuid
+  name         String
+  startTime    String    @map("start_time")
+  endTime      String    @map("end_time")
+  breakMinutes Int       @default(0) @map("break_minutes")
+  graceMinutes Int       @default(10) @map("grace_minutes")
+  archivedAt   DateTime? @map("archived_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet  Outlet   @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+  rosters Roster[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId])
+  @@map("shift")
+}
+
+// 55. roster
+model Roster {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  outletId  String   @map("outlet_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  shiftId   String?  @map("shift_id") @db.Uuid
+  weekday   Int?
+  date      String?
+  isWeekOff Boolean  @default(false) @map("is_week_off")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet Outlet  @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+  user   AppUser @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+  shift  Shift?  @relation(fields: [tenantId, shiftId], references: [tenantId, id], onDelete: SetNull)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId, userId])
+  @@map("roster")
+}
+
+// 56. attendance
+model Attendance {
+  id               String           @id @default(uuid()) @db.Uuid
+  tenantId         String           @map("tenant_id") @db.Uuid
+  outletId         String           @map("outlet_id") @db.Uuid
+  userId           String           @map("user_id") @db.Uuid
+  businessDate     String           @map("business_date")
+  clockInAt        DateTime         @map("clock_in_at")
+  clockOutAt       DateTime?        @map("clock_out_at")
+  source           AttendanceSource @default(POS_PIN)
+  isLate           Boolean          @default(false) @map("is_late")
+  workedMinutes    Int?             @map("worked_minutes")
+  correctedBy      String?          @map("corrected_by") @db.Uuid
+  correctionReason String?          @map("correction_reason")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet    Outlet   @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Restrict)
+  user      AppUser  @relation("AttendanceUser", fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict)
+  corrector AppUser? @relation("AttendanceCorrectedBy", fields: [tenantId, correctedBy], references: [tenantId, id], onDelete: SetNull)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId, businessDate])
+  @@index([tenantId, userId, businessDate])
+  @@map("attendance")
+}
+
+// 57. leave_type
+model LeaveType {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  name       String
+  isPaid     Boolean   @default(true) @map("is_paid")
+  archivedAt DateTime? @map("archived_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  records LeaveRecord[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("leave_type")
+}
+
+// 58. leave_record
+model LeaveRecord {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  outletId    String   @map("outlet_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  date        String
+  leaveTypeId String   @map("leave_type_id") @db.Uuid
+  halfDay     Boolean  @default(false) @map("half_day")
+  note        String?
+  createdBy   String   @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet    Outlet    @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Restrict)
+  user      AppUser   @relation("LeaveRecordUser", fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict)
+  leaveType LeaveType @relation(fields: [tenantId, leaveTypeId], references: [tenantId, id], onDelete: Restrict)
+  creator   AppUser   @relation("LeaveRecordCreatedBy", fields: [tenantId, createdBy], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, outletId, userId, date])
+  @@index([tenantId])
+  @@index([tenantId, outletId, date])
+  @@map("leave_record")
+}
+
+// 59. holiday
+model Holiday {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  outletId  String?  @map("outlet_id") @db.Uuid
+  date      String
+  name      String
+  isPaid    Boolean  @default(true) @map("is_paid")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet Outlet? @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, date])
+  @@map("holiday")
+}
+
+enum SalaryPayType {
+  MONTHLY
+  DAILY
+}
+
+enum SalaryDayDivisor {
+  CALENDAR_DAYS
+  FIXED_30
+  FIXED_26
+}
+
+enum SalarySheetStatus {
+  DRAFT
+  FINALIZED
+  PAID
+}
+
+// 60. salary_structure
+model SalaryStructure {
+  id                       String           @id @default(uuid()) @db.Uuid
+  tenantId                 String           @map("tenant_id") @db.Uuid
+  userId                   String           @map("user_id") @db.Uuid
+  effectiveFrom            String           @map("effective_from")
+  payType                  SalaryPayType    @map("pay_type")
+  amountPaise              Int              @map("amount_paise")
+  overtimeRatePaisePerHour Int?             @map("overtime_rate_paise_per_hour")
+  dayDivisor               SalaryDayDivisor @default(CALENDAR_DAYS) @map("day_divisor")
+  notes                    String?
+  archivedAt               DateTime?        @map("archived_at")
+  createdAt                DateTime         @default(now()) @map("created_at")
+  updatedAt                DateTime         @updatedAt @map("updated_at")
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   AppUser @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, userId, effectiveFrom])
+  @@map("salary_structure")
+}
+
+// 61. salary_advance
+model SalaryAdvance {
+  id                   String    @id @default(uuid()) @db.Uuid
+  tenantId             String    @map("tenant_id") @db.Uuid
+  userId               String    @map("user_id") @db.Uuid
+  date                 String
+  amountPaise          Int       @map("amount_paise")
+  recoverPerMonthPaise Int       @map("recover_per_month_paise")
+  note                 String?
+  createdBy            String    @map("created_by") @db.Uuid
+  archivedAt           DateTime? @map("archived_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user       AppUser                 @relation("SalaryAdvanceUser", fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict)
+  creator    AppUser                 @relation("SalaryAdvanceCreatedBy", fields: [tenantId, createdBy], references: [tenantId, id], onDelete: Restrict)
+  recoveries SalaryAdvanceRecovery[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, userId, date])
+  @@map("salary_advance")
+}
+
+// 62. salary_sheet
+model SalarySheet {
+  id          String            @id @default(uuid()) @db.Uuid
+  tenantId    String            @map("tenant_id") @db.Uuid
+  outletId    String?           @map("outlet_id") @db.Uuid
+  month       String
+  status      SalarySheetStatus @default(DRAFT)
+  finalizedBy String?           @map("finalized_by") @db.Uuid
+  finalizedAt DateTime?         @map("finalized_at")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+
+  tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet     Outlet?                 @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Restrict)
+  finalizer  AppUser?                @relation("SalarySheetFinalizedBy", fields: [tenantId, finalizedBy], references: [tenantId, id], onDelete: SetNull)
+  lines      SalaryLine[]
+  recoveries SalaryAdvanceRecovery[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, month])
+  @@map("salary_sheet")
+}
+
+// 63. salary_line
+model SalaryLine {
+  id                  String    @id @default(uuid()) @db.Uuid
+  tenantId            String    @map("tenant_id") @db.Uuid
+  sheetId             String    @map("sheet_id") @db.Uuid
+  userId              String    @map("user_id") @db.Uuid
+  payableHalfDays     Int       @map("payable_half_days")
+  grossPaise          Int       @map("gross_paise")
+  overtimePaise       Int       @default(0) @map("overtime_paise")
+  bonusPaise          Int       @default(0) @map("bonus_paise")
+  advanceRecoveryPaise Int      @default(0) @map("advance_recovery_paise")
+  otherDeductionPaise Int       @default(0) @map("other_deduction_paise")
+  deductionNote       String?   @map("deduction_note")
+  netPaise            Int       @map("net_paise")
+  paidAt              DateTime? @map("paid_at")
+  paymentMode         String?   @map("payment_mode")
+  paymentRef          String?   @map("payment_ref")
+  breakdown           Json      @default("{}")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sheet      SalarySheet             @relation(fields: [tenantId, sheetId], references: [tenantId, id], onDelete: Cascade)
+  user       AppUser                 @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict)
+  recoveries SalaryAdvanceRecovery[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, sheetId, userId])
+  @@index([tenantId])
+  @@index([tenantId, sheetId])
+  @@map("salary_line")
+}
+
+// 64. salary_advance_recovery
+model SalaryAdvanceRecovery {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  advanceId   String   @map("advance_id") @db.Uuid
+  sheetId     String   @map("sheet_id") @db.Uuid
+  lineId      String   @map("line_id") @db.Uuid
+  amountPaise Int      @map("amount_paise")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  advance SalaryAdvance @relation(fields: [tenantId, advanceId], references: [tenantId, id], onDelete: Restrict)
+  sheet   SalarySheet   @relation(fields: [tenantId, sheetId], references: [tenantId, id], onDelete: Cascade)
+  line    SalaryLine    @relation(fields: [tenantId, lineId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, advanceId, sheetId])
+  @@index([tenantId])
+  @@index([tenantId, advanceId])
+  @@index([tenantId, sheetId])
+  @@map("salary_advance_recovery")
+}

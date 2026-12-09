@@ -1,7 +1,17 @@
 import type { BusinessType } from '@prisma/client';
 
-export const ONBOARDING_STEPS = [1, 2, 3, 4] as const;
+export const ONBOARDING_STEPS = [1, 2, 3, 4, 5, 6] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+
+export interface OnboardingChecklistResponse {
+  addMenu: boolean;
+  addStaff: boolean;
+  setupPrinter: boolean;
+  takeFirstBill: boolean;
+  inviteManager: boolean;
+  allDone: boolean;
+  outletCode: string | null;
+}
 
 export interface StoredOnboardingState {
   currentStep: OnboardingStep;
@@ -39,7 +49,7 @@ export interface OnboardingResponse extends StoredOnboardingState {
 }
 
 function isOnboardingStep(value: unknown): value is OnboardingStep {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 4;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 6;
 }
 
 export function normalizeStepList(input: unknown): OnboardingStep[] {

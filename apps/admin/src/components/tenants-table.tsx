@@ -1,14 +1,18 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Loader2, Search } from "lucide-react";
 import type { PaginatedAdminTenantsResponse, TenantStatus } from "@/lib/types";
 
 const STATUS_BADGE_CLASS: Record<TenantStatus, string> = {
   TRIAL: "bg-amber-50 text-amber-800 border-amber-200",
+  TRIALING: "bg-amber-50 text-amber-800 border-amber-200",
   ACTIVE: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  PAST_DUE: "bg-orange-50 text-orange-800 border-orange-200",
   SUSPENDED: "bg-red-50 text-red-800 border-red-200",
+  CANCELLED: "bg-neutral-100 text-neutral-700 border-neutral-300",
 };
 
 function formatDate(iso: string): string {
@@ -160,7 +164,12 @@ export function TenantsTable({
                 {data.items.map((tenant) => (
                   <tr key={tenant.id} className="hover:bg-neutral-50/60">
                     <td className="px-4 py-3 font-medium text-neutral-900">
-                      {tenant.name}
+                      <Link
+                        href={`/tenants/${tenant.id}`}
+                        className="hover:underline"
+                      >
+                        {tenant.name}
+                      </Link>
                     </td>
                     <td className="px-4 py-3">
                       <span

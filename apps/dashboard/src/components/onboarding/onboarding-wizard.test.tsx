@@ -110,13 +110,13 @@ describe("OnboardingWizard", () => {
     await user.type(screen.getByLabelText(/outlet address/i), "100 Feet Road");
     await user.click(screen.getByRole("button", { name: /^next$/i }));
 
-    expect(await screen.findByText("Step 2 of 4")).toBeInTheDocument();
+    expect(await screen.findByText("Step 2 of 6")).toBeInTheDocument();
 
     // Test Back from Step 2 -> Step 1, then Next back to Step 2
     await user.click(screen.getByRole("button", { name: /back/i }));
-    expect(await screen.findByText("Step 1 of 4")).toBeInTheDocument();
+    expect(await screen.findByText("Step 1 of 6")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^next$/i }));
-    expect(await screen.findByText("Step 2 of 4")).toBeInTheDocument();
+    expect(await screen.findByText("Step 2 of 6")).toBeInTheDocument();
 
     // Step 2 validation error on invalid GSTIN
     await user.type(screen.getByLabelText(/gstin/i), "BADGST");
@@ -132,15 +132,12 @@ describe("OnboardingWizard", () => {
     await user.type(screen.getByLabelText(/service charge/i), "5");
     await user.click(screen.getByRole("button", { name: /^next$/i }));
 
-    // Step 3: Menu placeholder card with Skip button
-    expect(await screen.findByText("Step 3 of 4")).toBeInTheDocument();
-    expect(
-      screen.getByText("Menu setup arrives in the next update")
-    ).toBeInTheDocument();
+    // Step 3: Menu with Skip button
+    expect(await screen.findByText("Step 3 of 6")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^skip$/i }));
 
     // Step 4: Staff validation & creation
-    expect(await screen.findByText("Step 4 of 4")).toBeInTheDocument();
+    expect(await screen.findByText("Step 4 of 6")).toBeInTheDocument();
     await user.type(screen.getByLabelText(/staff member name/i), "Rohan");
     await user.type(screen.getByLabelText(/username/i), "rohan1");
     await user.type(screen.getByLabelText(/pos pin/i), "12");
@@ -166,8 +163,8 @@ describe("OnboardingWizard", () => {
       new Response(
         JSON.stringify(
           buildOnboarding({
-            currentStep: 4,
-            skippedSteps: [1, 2, 3, 4],
+            currentStep: 6,
+            skippedSteps: [1, 2, 3, 4, 5, 6],
             isComplete: true,
           })
         ),
@@ -198,7 +195,7 @@ describe("OnboardingWizard", () => {
       />
     );
 
-    expect(screen.getByText("Step 2 of 4")).toBeInTheDocument();
+    expect(screen.getByText("Step 2 of 6")).toBeInTheDocument();
     expect(screen.getByLabelText(/gstin/i)).toHaveValue("29ABCDE1234F1Z5");
     expect(screen.getByLabelText(/service charge/i)).toHaveValue(7.5);
 

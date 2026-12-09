@@ -10,8 +10,11 @@ generator client {
 
 enum TenantStatus {
   TRIAL
+  TRIALING
   ACTIVE
+  PAST_DUE
   SUSPENDED
+  CANCELLED
 }
 
 enum BusinessType {
@@ -37,17 +40,34 @@ enum FoodType {
   NONE
 }
 
-// 1. tenant: name, status (TRIAL|ACTIVE|SUSPENDED), plan_id, trial_ends_at, onboarding (Json, default {}), menu_version
+// 1. tenant: name, status (TRIAL|TRIALING|ACTIVE|PAST_DUE|SUSPENDED|CANCELLED), plan_id, trial_ends_at, onboarding (Json, default {}), menu_version
 model Tenant {
-  id            String         @id @default(uuid()) @db.Uuid
-  name          String
-  status        TenantStatus   @default(TRIAL)
-  planId        String?        @map("plan_id") @db.Uuid
-  trialEndsAt   DateTime?      @map("trial_ends_at")
-  onboarding    Json           @default("{}")
-  menuVersion   Int            @default(1) @map("menu_version")
-  createdAt     DateTime       @default(now()) @map("created_at")
-  updatedAt     DateTime       @updatedAt @map("updated_at")
+  id                     String       @id @default(uuid()) @db.Uuid
+  name                   String
+  status                 TenantStatus @default(TRIALING)
+  planId                 String?      @map("plan_id") @db.Uuid
+  trialEndsAt            DateTime?    @map("trial_ends_at")
+  currentPeriodEnd       DateTime?    @map("current_period_end")
+  graceEndsAt            DateTime?    @map("grace_ends_at")
+  outletsPurchased       Int?         @map("outlets_purchased")
+  razorpayCustomerId     String?      @map("razorpay_customer_id")
+  razorpaySubscriptionId String?      @map("razorpay_subscription_id")
+  pendingPlanId          String?      @map("pending_plan_id") @db.Uuid
+  pendingOutlets         Int?         @map("pending_outlets")
+  cancelAtPeriodEnd      Boolean      @default(false) @map("cancel_at_period_end")
+  billingLegalName       String?      @map("billing_legal_name")
+  billingGstin           String?      @map("billing_gstin")
+  billingState           String?      @map("billing_state")
+  utmSource              String?      @map("utm_source")
+  utmMedium              String?      @map("utm_medium")
+  utmCampaign            String?      @map("utm_campaign")
+  utmTerm                String?      @map("utm_term")
+  utmContent             String?      @map("utm_content")
+  onboarding             Json         @default("{}")
+  settings               Json         @default("{}")
+  menuVersion            Int          @default(1) @map("menu_version")
+  createdAt              DateTime     @default(now()) @map("created_at")
+  updatedAt              DateTime     @updatedAt @map("updated_at")
 
   plan                      Plan?                    @relation(fields: [planId], references: [id], onDelete: SetNull)
   outlets                   Outlet[]
@@ -101,25 +121,22 @@ model Tenant {
   stockCounts               StockCount[]
   stockCountLines           StockCountLine[]
   outboxEvents              OutboxEvent[]
+  shifts                    Shift[]
+  rosters                   Roster[]
+  attendances               Attendance[]
+  leaveTypes                LeaveType[]
+  leaveRecords              LeaveRecord[]
+  holidays                  Holiday[]
+  salaryStructures          SalaryStructure[]
+  salaryAdvances            SalaryAdvance[]
+  salarySheets              SalarySheet[]
+  salaryLines               SalaryLine[]
+  salaryAdvanceRecoveries   SalaryAdvanceRecovery[]
+  platformInvoices          PlatformInvoice[]
+  supportTickets            SupportTicket[]
+  activationEvents          ActivationEvent[]
 
   @@map("tenant")
-}
-
-// 2. plan (global, not tenant-owned): code, name, max_outlets, max_users, modules (Json), price_monthly_paise (int)
-model Plan {
-  id                String   @id @default(uuid()) @db.Uuid
-  code              String   @unique
-  name              String
-  maxOutlets        Int      @map("max_outlets")
-  maxUsers          Int      @map("max_users")
-  modules           Json     @default("[]")
-  priceMonthlyPaise Int      @map("price_monthly_paise")
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
-
-  tenants           Tenant[]
-
-  @@map("plan")
 }
 
 // 3. outlet: tenant_id, name, code (globally unique 6-char), business_type (CLOUD_KITCHEN|RESTAURANT|HYBRID), modules (Json feature flags), settings (Json), gstin (nullable), address, archived_at
@@ -164,6 +181,12 @@ model Outlet {
   stockMovements     StockMovement[]
   stockBalances      StockBalance[]
   stockCounts        StockCount[]
+  shifts             Shift[]
+  rosters            Roster[]
+  attendances        Attendance[]
+  leaveRecords       LeaveRecord[]
+  holidays           Holiday[]
+  salarySheets       SalarySheet[]
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -208,8 +231,18 @@ model AppUser {
   postedPurchases     Purchase[]       @relation("PurchasePostedBy")
   createdStockMoves   StockMovement[]  @relation("StockMovementCreatedBy")
   updatedRecipes      Recipe[]         @relation("RecipeUpdatedBy")
-  countedStockCounts  StockCount[]     @relation("StockCountCountedBy")
-  postedStockCounts   StockCount[]     @relation("StockCountPostedBy")
+  countedStockCounts   StockCount[]    @relation("StockCountCountedBy")
+  postedStockCounts    StockCount[]    @relation("StockCountPostedBy")
+  rosters              Roster[]
+  attendances          Attendance[]    @relation("AttendanceUser")
+  correctedAttendances Attendance[]    @relation("AttendanceCorrectedBy")
+  leaveRecords           LeaveRecord[]    @relation("LeaveRecordUser")
+  createdLeaveRecords    LeaveRecord[]    @relation("LeaveRecordCreatedBy")
+  salaryStructures       SalaryStructure[]
+  salaryAdvances         SalaryAdvance[]  @relation("SalaryAdvanceUser")
+  createdSalaryAdvances  SalaryAdvance[]  @relation("SalaryAdvanceCreatedBy")
+  finalizedSalarySheets  SalarySheet[]    @relation("SalarySheetFinalizedBy")
+  salaryLines            SalaryLine[]
 
   @@unique([tenantId, username])
   @@unique([tenantId, id])
@@ -340,13 +373,24 @@ model RefreshToken {
   @@map("refresh_token")
 }
 
-// 12. super_admin (global): email (unique), password_hash
+enum SuperAdminRole {
+  SUPPORT
+  ADMIN
+}
+
+// 12. super_admin (global)
 model SuperAdmin {
-  id           String   @id @default(uuid()) @db.Uuid
-  email        String   @unique
-  passwordHash String   @map("password_hash")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id               String         @id @default(uuid()) @db.Uuid
+  email            String         @unique
+  passwordHash     String         @map("password_hash")
+  role             SuperAdminRole @default(ADMIN)
+  totpSecret       String?        @map("totp_secret")
+  totpEnabled      Boolean        @default(false) @map("totp_enabled")
+  backupCodesHash  Json           @default("[]") @map("backup_codes_hash")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  auditLogs AdminAuditLog[]
 
   @@map("super_admin")
 }

@@ -1,10 +1,13 @@
-import { Controller, Get, NotFoundException } from '@nestjs/common';
-import type { Outlet, UserStatus } from '@prisma/client';
+import { Body, Controller, Get, NotFoundException, Patch } from '@nestjs/common';
+import type { Outlet, Prisma, UserStatus } from '@prisma/client';
+import { IsBoolean } from 'class-validator';
+import { AuditService } from '../audit/audit.service.js';
 import { Authenticated } from '../auth/decorators/authenticated.decorator.js';
 import {
   type AuthenticatedUser,
   CurrentUser,
 } from '../auth/decorators/current-user.decorator.js';
+import { RequirePermission } from '../auth/decorators/require-permission.decorator.js';
 import { PermissionsCacheService } from '../auth/permissions-cache.service.js';
 import {
   type OnboardingStatusSummary,
@@ -19,6 +22,15 @@ export interface MePlanSummary {
   name: string;
   maxOutlets: number;
   maxUsers: number;
+}
+
+export interface MeSubscriptionSummary {
+  status: string;
+  trialEndsAt: string | null;
+  currentPeriodEnd: string | null;
+  graceEndsAt: string | null;
+  outletsPurchased: number | null;
+  cancelAtPeriodEnd: boolean;
 }
 
 export interface MeResponse {
@@ -43,7 +55,20 @@ export interface MeResponse {
   permissions: string[];
   outlets: Outlet[];
   plan: MePlanSummary | null;
+  subscription: MeSubscriptionSummary;
+  impersonation: {
+    adminName: string;
+    mode: 'READ_ONLY' | 'FULL';
+    reason: string;
+    expiresAt: string | null;
+  } | null;
+  allowSupportSalaryView: boolean;
   onboarding: OnboardingStatusSummary;
+}
+
+class UpdateSupportSettingsDto {
+  @IsBoolean()
+  allowSupportSalaryView: boolean;
 }
 
 @Controller('me')
@@ -51,6 +76,7 @@ export class MeController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly permissionsCache: PermissionsCacheService,
+    private readonly auditService: AuditService,
   ) {}
 
   @Get()
@@ -97,6 +123,13 @@ export class MeController {
       const tenant = await tx.tenant.findUniqueOrThrow({
         where: { id: currentUser.tenantId },
         select: {
+          status: true,
+          trialEndsAt: true,
+          currentPeriodEnd: true,
+          graceEndsAt: true,
+          outletsPurchased: true,
+          cancelAtPeriodEnd: true,
+          settings: true,
           onboarding: true,
           plan: {
             select: {
@@ -111,10 +144,11 @@ export class MeController {
       });
       const onboardingState = normalizeOnboardingState(tenant.onboarding);
 
-      return { userRecord, permissions, outlets, onboardingState, plan: tenant.plan };
+      return { userRecord, permissions, outlets, onboardingState, tenant };
     });
 
-    const { userRecord, permissions, outlets, onboardingState, plan } = data;
+    const { userRecord, permissions, outlets, onboardingState, tenant } = data;
+    const plan = tenant.plan;
     return {
       user: {
         id: userRecord.id,
@@ -137,6 +171,28 @@ export class MeController {
       permissions,
       outlets,
       plan,
+      subscription: {
+        status: tenant.status,
+        trialEndsAt: tenant.trialEndsAt?.toISOString() ?? null,
+        currentPeriodEnd: tenant.currentPeriodEnd?.toISOString() ?? null,
+        graceEndsAt: tenant.graceEndsAt?.toISOString() ?? null,
+        outletsPurchased: tenant.outletsPurchased ?? null,
+        cancelAtPeriodEnd: tenant.cancelAtPeriodEnd,
+      },
+      impersonation: currentUser.impersonatedBy
+        ? {
+            adminName: currentUser.impersonatedByName ?? 'Support',
+            mode: currentUser.impersonationMode ?? 'READ_ONLY',
+            reason: currentUser.impersonationReason ?? '',
+            expiresAt: currentUser.impersonationExpiresAt ?? null,
+          }
+        : null,
+      allowSupportSalaryView: Boolean(
+        tenant.settings &&
+          typeof tenant.settings === 'object' &&
+          !Array.isArray(tenant.settings) &&
+          (tenant.settings as Record<string, unknown>).allowSupportSalaryView === true,
+      ),
       onboarding: {
         currentStep: onboardingState.currentStep,
         completedSteps: onboardingState.completedSteps,
@@ -144,5 +200,44 @@ export class MeController {
         isComplete: isOnboardingComplete(onboardingState),
       },
     };
+  }
+
+  @Patch('support-settings')
+  @RequirePermission('settings.manage')
+  async updateSupportSettings(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Body() dto: UpdateSupportSettingsDto,
+  ) {
+    return this.prisma.withTenant(currentUser.tenantId, async (tx) => {
+      const tenant = await tx.tenant.findUniqueOrThrow({
+        where: { id: currentUser.tenantId },
+        select: { settings: true },
+      });
+      const currentSettings =
+        tenant.settings && typeof tenant.settings === 'object' && !Array.isArray(tenant.settings)
+          ? (tenant.settings as Record<string, unknown>)
+          : {};
+      const nextSettings = {
+        ...currentSettings,
+        allowSupportSalaryView: dto.allowSupportSalaryView,
+      } as Prisma.InputJsonValue;
+
+      await tx.tenant.update({
+        where: { id: currentUser.tenantId },
+        data: { settings: nextSettings },
+      });
+
+      await this.auditService.record({
+        tx,
+        tenantId: currentUser.tenantId,
+        userId: currentUser.userId,
+        action: 'SUPPORT_SALARY_SETTING_UPDATED',
+        entityType: 'tenant',
+        entityId: currentUser.tenantId,
+        metadata: { allowSupportSalaryView: dto.allowSupportSalaryView },
+      });
+
+      return { allowSupportSalaryView: dto.allowSupportSalaryView };
+    });
   }
 }

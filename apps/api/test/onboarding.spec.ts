@@ -261,13 +261,13 @@ describe('Onboarding API Integration Tests', () => {
         .patch('/onboarding')
         .set('Authorization', `Bearer ${owner.accessToken}`)
         .send({
-          currentStep: 4,
-          completedSteps: [1, 2, 4],
+          currentStep: 6,
+          completedSteps: [1, 2, 4, 5, 6],
         })
         .expect(200)
     ).body as OnboardingResponse;
     expect(finished.isComplete).toBe(true);
-    expect(finished.completedSteps).toEqual([1, 2, 4]);
+    expect(finished.completedSteps).toEqual([1, 2, 4, 5, 6]);
     expect(finished.skippedSteps).toEqual([3]);
 
     const meRes = await request(app.getHttpServer())
@@ -383,10 +383,10 @@ describe('Onboarding API Integration Tests', () => {
       await request(app.getHttpServer())
         .patch('/onboarding')
         .set('Authorization', `Bearer ${ownerB.accessToken}`)
-        .send({ currentStep: 4, skippedSteps: [1, 2, 3, 4] })
+        .send({ currentStep: 6, skippedSteps: [1, 2, 3, 4, 5, 6] })
         .expect(200)
     ).body as OnboardingResponse;
     expect(skippedAll.isComplete).toBe(true);
-    expect(skippedAll.skippedSteps).toEqual([1, 2, 3, 4]);
+    expect(skippedAll.skippedSteps).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });

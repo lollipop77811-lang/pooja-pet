@@ -6,13 +6,35 @@ import { Prisma, PrismaClient } from '@prisma/client';
  * Connects as the non-owner role with NOBYPASSRLS and NOSUPERUSER.
  * All tenant-scoped queries must use withTenant().
  */
+export function buildDatabaseUrlWithPool(
+  rawUrl = process.env.DATABASE_URL,
+  connectionLimit = process.env.PRISMA_CONNECTION_LIMIT,
+  poolTimeout = process.env.PRISMA_POOL_TIMEOUT,
+): string | undefined {
+  if (!rawUrl) {
+    return rawUrl;
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    if (connectionLimit && !parsed.searchParams.has('connection_limit')) {
+      parsed.searchParams.set('connection_limit', connectionLimit);
+    }
+    if (poolTimeout && !parsed.searchParams.has('pool_timeout')) {
+      parsed.searchParams.set('pool_timeout', poolTimeout);
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
     super({
       datasources: {
         db: {
-          url: process.env.DATABASE_URL,
+          url: buildDatabaseUrlWithPool(),
         },
       },
     });

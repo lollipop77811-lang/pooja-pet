@@ -16,6 +16,9 @@ import {
 import { type Plan, SuperAdminRole } from '@prisma/client';
 import type { Request } from 'express';
 import { Public } from '../auth/decorators/public.decorator.js';
+import { SetPilotCohortDto } from '../pilot/dto/pilot.dto.js';
+import { PilotService } from '../pilot/pilot.service.js';
+import { PrivacyService } from '../privacy/privacy.service.js';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
 import { AdminService } from './admin.service.js';
 import type {
@@ -50,6 +53,8 @@ export class AdminController {
   constructor(
     private readonly adminService: AdminService,
     private readonly subscriptionsService: SubscriptionsService,
+    private readonly privacyService: PrivacyService,
+    private readonly pilotService: PilotService,
   ) {}
 
   private extractIp(req: Request): string {
@@ -309,5 +314,53 @@ export class AdminController {
       req.superAdmin!.adminId,
       this.extractIp(req),
     );
+  }
+
+  @Get('closure-requests')
+  listClosureRequests() {
+    return this.adminService.listClosureRequests();
+  }
+
+  @Post('closure-requests/:id/confirm')
+  @SuperAdminRoles(SuperAdminRole.ADMIN)
+  confirmClosureRequest(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: RequestWithSuperAdmin,
+  ) {
+    return this.privacyService.confirmClosureByAdmin(
+      req.superAdmin!.adminId,
+      id,
+      this.extractIp(req),
+    );
+  }
+
+  @Patch('tenants/:id/pilot')
+  setPilotCohort(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SetPilotCohortDto,
+    @Req() req: RequestWithSuperAdmin,
+  ) {
+    return this.pilotService.setPilotCohort(
+      req.superAdmin!.adminId,
+      id,
+      dto.isPilot,
+      this.extractIp(req),
+    );
+  }
+
+  @Get('pilot/health')
+  getPilotHealth() {
+    return this.pilotService.getPilotHealth();
+  }
+
+  @Get('pilot/feedback')
+  listPilotFeedback() {
+    return this.pilotService.listFeedback();
+  }
+
+  @Post('pilot/send-weekly-report')
+  @SuperAdminRoles(SuperAdminRole.ADMIN)
+  sendWeeklyPilotReport() {
+    return this.pilotService.sendWeeklyPilotReport();
   }
 }

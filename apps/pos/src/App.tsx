@@ -5,6 +5,7 @@ import { KitchenScreen } from './components/KitchenScreen.tsx';
 import { PinKeypadLogin } from './components/PinKeypadLogin.tsx';
 import { PosWorkspace } from './components/PosWorkspace.tsx';
 import {
+  ApiError,
   clearStoredOutletCode,
   getConnectionState,
   getIdleTimeoutMs,
@@ -24,6 +25,8 @@ import {
   fetchMyAttendance,
   pinLogin,
 } from './data-access/pos-api.ts';
+import { ensureDeviceConfig, getUnsyncedCount } from './offline/command-queue.ts';
+import { saveOfflinePinVerifier, verifyOfflinePin } from './offline/offline-auth.ts';
 
 export function App() {
   const [outletCode, setOutletCode] = useState<string | null>(() => {
@@ -70,12 +73,21 @@ export function App() {
   }, [me]);
 
   const handleSwitchUser = useCallback(() => {
-    clearSession();
-    setMe(null);
-    setOutlet(null);
-    setLockedUsername(null);
-    setIsLocked(false);
-    setAuthError(null);
+    void (async () => {
+      const unsynced = await getUnsyncedCount();
+      if (unsynced > 0) {
+        setAuthError(
+          `Cannot log out or switch user while ${unsynced} unsynced command(s) remain in the queue.`,
+        );
+        return;
+      }
+      clearSession();
+      setMe(null);
+      setOutlet(null);
+      setLockedUsername(null);
+      setIsLocked(false);
+      setAuthError(null);
+    })();
   }, []);
 
   // Idle auto-lock timer (default 5 minutes, configurable via VITE_IDLE_LOCK_MS)
@@ -106,16 +118,55 @@ export function App() {
     setAuthLoading(true);
     setAuthError(null);
     try {
-      const loginRes = await pinLogin({ outletCode, username, pin });
-      const meRes = await fetchMe();
-      const matchedOutlet =
-        meRes.outlets.find((o) => o.id === loginRes.user.outletId) ??
-        meRes.outlets[0] ??
-        null;
-      setMe(meRes);
-      setOutlet(matchedOutlet);
-      setIsLocked(false);
-      setLockedUsername(meRes.user.username);
+      const tryOfflineVerify = async () => {
+        const offlineRes = await verifyOfflinePin({ outletCode, username, pin });
+        if (!offlineRes.ok) {
+          setAuthError(offlineRes.message);
+          return;
+        }
+        setMe(offlineRes.me);
+        setOutlet(offlineRes.outlet);
+        setIsLocked(false);
+        setLockedUsername(offlineRes.me.user.username);
+      };
+
+      if (getConnectionState() === 'offline') {
+        await tryOfflineVerify();
+        return;
+      }
+
+      try {
+        const loginRes = await pinLogin({ outletCode, username, pin });
+        const meRes = await fetchMe();
+        const matchedOutlet =
+          meRes.outlets.find((o) => o.id === loginRes.user.outletId) ??
+          meRes.outlets[0] ??
+          null;
+        if (matchedOutlet) {
+          await ensureDeviceConfig({
+            outletId: matchedOutlet.id,
+            outletCode: matchedOutlet.code,
+            deviceId: loginRes.user.deviceId ?? undefined,
+          });
+          await saveOfflinePinVerifier({
+            outletCode,
+            username,
+            pin,
+            me: meRes,
+            outlet: matchedOutlet,
+          });
+        }
+        setMe(meRes);
+        setOutlet(matchedOutlet);
+        setIsLocked(false);
+        setLockedUsername(meRes.user.username);
+      } catch (onlineErr) {
+        if (onlineErr instanceof ApiError && onlineErr.status === 0) {
+          await tryOfflineVerify();
+          return;
+        }
+        throw onlineErr;
+      }
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'PIN login failed');
     } finally {
@@ -142,6 +193,7 @@ export function App() {
         lockedUsername={lockedUsername}
         loading={authLoading}
         error={authError}
+        isOffline={connection === 'offline'}
         onSubmit={(u, p) => void handlePinSubmit(u, p)}
         onClockAction={async (u, p) => {
           if (!outletCode) throw new Error('Select an outlet first');
@@ -178,9 +230,23 @@ export function App() {
           };
         }}
         onChangeOutlet={() => {
-          clearStoredOutletCode();
-          setOutletCode(null);
-          handleSwitchUser();
+          void (async () => {
+            const unsynced = await getUnsyncedCount();
+            if (unsynced > 0) {
+              setAuthError(
+                `Cannot change outlet or wipe device while ${unsynced} unsynced command(s) remain.`,
+              );
+              return;
+            }
+            clearStoredOutletCode();
+            setOutletCode(null);
+            clearSession();
+            setMe(null);
+            setOutlet(null);
+            setLockedUsername(null);
+            setIsLocked(false);
+            setAuthError(null);
+          })();
         }}
         onSwitchUser={handleSwitchUser}
       />

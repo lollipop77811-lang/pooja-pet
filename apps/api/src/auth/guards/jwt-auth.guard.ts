@@ -129,6 +129,7 @@ export class JwtAuthGuard implements CanActivate {
       role: userRecord.role.name,
       permissions,
       ...(payload.outletId ? { outletId: payload.outletId } : {}),
+      ...(payload.deviceId ? { deviceId: payload.deviceId } : {}),
       ...(payload.impersonatedBy
         ? {
             impersonatedBy: payload.impersonatedBy,

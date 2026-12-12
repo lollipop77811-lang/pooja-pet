@@ -25,6 +25,7 @@ export type SidebarItemId =
   | "settings-staff"
   | "settings-subscription"
   | "settings"
+  | "sync"
   | "audit-log";
 
 export interface SidebarItem {
@@ -184,6 +185,12 @@ export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
     label: "Subscription",
     href: "/app/settings/subscription",
     requiredAnyPermissions: ["settings.manage"],
+  },
+  {
+    id: "sync",
+    label: "Offline sync & devices",
+    href: "/app/sync",
+    requiredAnyPermissions: ["report.view", "settings.manage"],
   },
   {
     id: "settings",

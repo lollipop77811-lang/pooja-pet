@@ -20,6 +20,7 @@ import {
   type Prisma,
 } from '@prisma/client';
 import {
+  buildDiagnosticsTestPage,
   buildKotDocument,
   buildReceiptDocument,
   type ReceiptInvoiceInput,
@@ -42,6 +43,7 @@ import type {
   CreatePrinterDto,
   PairDeviceDto,
   PrintInvoiceDto,
+  SavePrinterDiagnosticsDto,
   UpdatePrinterDto,
 } from './dto/printing.dto.js';
 
@@ -324,6 +326,8 @@ export class PrintingService implements OnModuleInit, OnModuleDestroy {
           host: dto.host?.trim() || null,
           port: dto.port ?? 9100,
           paperWidth: dto.paperWidth ?? 80,
+          model: dto.model?.trim() || null,
+          settings: (dto.settings ?? {}) as Prisma.InputJsonValue,
           isDefault: dto.isDefault ?? false,
         },
       });
@@ -382,6 +386,8 @@ export class PrintingService implements OnModuleInit, OnModuleDestroy {
           ...(dto.host !== undefined ? { host: dto.host.trim() || null } : {}),
           ...(dto.port !== undefined ? { port: dto.port } : {}),
           ...(dto.paperWidth !== undefined ? { paperWidth: dto.paperWidth } : {}),
+          ...(dto.model !== undefined ? { model: dto.model.trim() || null } : {}),
+          ...(dto.settings !== undefined ? { settings: dto.settings as Prisma.InputJsonValue } : {}),
           ...(dto.isDefault !== undefined ? { isDefault: dto.isDefault } : {}),
         },
       });
@@ -625,6 +631,103 @@ export class PrintingService implements OnModuleInit, OnModuleDestroy {
 
     await this.dispatchQueuedJobsForOutlet(job.tenantId, job.outletId);
     return job;
+  }
+
+  async queueDiagnosticsTestPrint(
+    user: AuthenticatedUser,
+    printerId: string,
+  ): Promise<PrintJob> {
+    const job = await this.prisma.withTenant(user.tenantId, async (tx) => {
+      const printer = await tx.printer.findFirst({
+        where: { id: printerId, tenantId: user.tenantId, archivedAt: null },
+      });
+      if (!printer) {
+        throw new NotFoundException('Printer not found');
+      }
+      await this.assertOutletAccess(tx, user, printer.outletId);
+
+      const paperWidth = printer.paperWidth === 58 ? 58 : 80;
+      const settingsObj =
+        printer.settings && typeof printer.settings === 'object' && !Array.isArray(printer.settings)
+          ? (printer.settings as { charsPerLine?: number })
+          : {};
+
+      const escPosBuf = buildDiagnosticsTestPage({
+        printerName: printer.name,
+        paperWidth,
+        charsPerLine: settingsObj.charsPerLine,
+      });
+
+      return tx.printJob.create({
+        data: {
+          tenantId: user.tenantId,
+          outletId: printer.outletId,
+          printerId: printer.id,
+          kind: PrintJobKind.TEST,
+          payload: escPosBuf.toString('base64'),
+          status: PrintJobStatus.QUEUED,
+          createdBy: user.userId,
+        },
+      });
+    });
+
+    await this.dispatchQueuedJobsForOutlet(job.tenantId, job.outletId);
+    return job;
+  }
+
+  async saveDiagnosticsResult(
+    user: AuthenticatedUser,
+    printerId: string,
+    dto: SavePrinterDiagnosticsDto,
+    ip: string,
+  ): Promise<Printer> {
+    return this.prisma.withTenant(user.tenantId, async (tx) => {
+      const printer = await tx.printer.findFirst({
+        where: { id: printerId, tenantId: user.tenantId, archivedAt: null },
+      });
+      if (!printer) {
+        throw new NotFoundException('Printer not found');
+      }
+      await this.assertOutletAccess(tx, user, printer.outletId);
+
+      const diagnosticRecord = {
+        model: dto.model.trim(),
+        checks: dto.checks,
+        notes: dto.notes?.trim() || null,
+        testedAt: new Date().toISOString(),
+        testedBy: user.userId,
+      };
+
+      const existingSettings =
+        printer.settings && typeof printer.settings === 'object' && !Array.isArray(printer.settings)
+          ? (printer.settings as Record<string, unknown>)
+          : {};
+      const nextSettings = dto.recommendedSettings
+        ? { ...existingSettings, ...dto.recommendedSettings }
+        : existingSettings;
+
+      const updated = await tx.printer.update({
+        where: { id: printer.id },
+        data: {
+          model: dto.model.trim(),
+          diagnostics: diagnosticRecord as unknown as Prisma.InputJsonValue,
+          settings: nextSettings as Prisma.InputJsonValue,
+        },
+      });
+
+      await this.auditService.record({
+        tenantId: user.tenantId,
+        userId: user.userId,
+        action: 'PRINTER_DIAGNOSTICS_SAVED',
+        entityType: 'printer',
+        entityId: printer.id,
+        metadata: diagnosticRecord,
+        ip,
+        tx,
+      });
+
+      return updated;
+    });
   }
 
   async printInvoice(

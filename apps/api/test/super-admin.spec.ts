@@ -253,10 +253,13 @@ describe('Super Admin v0 Integration Tests', () => {
       ORDER BY table_name, privilege_type
     `;
     expect(grants).toEqual([
+      { table_name: 'account_closure_request', privilege_type: 'SELECT' },
       { table_name: 'admin_audit_log', privilege_type: 'SELECT' },
       { table_name: 'app_user', privilege_type: 'SELECT' },
+      { table_name: 'data_export_job', privilege_type: 'SELECT' },
       { table_name: 'feature_flag', privilege_type: 'SELECT' },
       { table_name: 'outlet', privilege_type: 'SELECT' },
+      { table_name: 'pilot_feedback', privilege_type: 'SELECT' },
       { table_name: 'plan', privilege_type: 'SELECT' },
       { table_name: 'platform_invoice', privilege_type: 'SELECT' },
       { table_name: 'razorpay_event', privilege_type: 'SELECT' },

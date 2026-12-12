@@ -6,6 +6,7 @@ interface PinKeypadLoginProps {
   lockedUsername?: string | null;
   loading: boolean;
   error: string | null;
+  isOffline?: boolean;
   onSubmit: (username: string, pin: string) => void;
   onClockAction?: (username: string, pin: string) => Promise<{
     staffName: string;
@@ -28,6 +29,7 @@ export function PinKeypadLogin({
   lockedUsername,
   loading,
   error,
+  isOffline = false,
   onSubmit,
   onClockAction,
   onChangeOutlet,
@@ -283,11 +285,15 @@ export function PinKeypadLogin({
           {mode === 'login' && onClockAction && (
             <button
               type="button"
-              disabled={clockBusy || loading || !effectiveUsername.trim() || pin.length < 4}
+              disabled={isOffline || clockBusy || loading || !effectiveUsername.trim() || pin.length < 4}
               onClick={() => void handleClockLookup()}
               className="w-full h-12 rounded-xl border border-emerald-600/60 bg-emerald-950/40 hover:bg-emerald-900/50 disabled:opacity-40 disabled:cursor-not-allowed text-emerald-300 font-semibold text-base transition-colors cursor-pointer"
             >
-              {clockBusy ? 'Checking...' : 'Clock in / Clock out'}
+              {isOffline
+                ? 'Clock in / Clock out (Needs internet)'
+                : clockBusy
+                  ? 'Checking...'
+                  : 'Clock in / Clock out'}
             </button>
           )}
         </div>

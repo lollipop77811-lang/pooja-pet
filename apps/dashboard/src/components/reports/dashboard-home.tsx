@@ -42,12 +42,18 @@ export interface InventoryAlertsSummary {
   }>;
 }
 
+export interface SyncAlertsSummary {
+  staleDevicesCount: number;
+  pendingReviewsCount: number;
+}
+
 interface DashboardHomeProps {
   todayDate: string;
   lastWeekDate: string;
   userPermissions: readonly string[];
   overviews: OutletHomeOverview[];
   inventoryAlerts?: InventoryAlertsSummary;
+  syncAlerts?: SyncAlertsSummary;
 }
 
 function DeltaBadge({ current, previous }: { current: number; previous: number }) {
@@ -77,6 +83,7 @@ export function DashboardHome({
   userPermissions,
   overviews,
   inventoryAlerts,
+  syncAlerts,
 }: DashboardHomeProps) {
   const [failedEvents, setFailedEvents] = useState(
     inventoryAlerts?.failedOutboxEvents ?? [],
@@ -176,6 +183,42 @@ export function DashboardHome({
           ))}
         </section>
       )}
+
+      {syncAlerts &&
+        (syncAlerts.staleDevicesCount > 0 || syncAlerts.pendingReviewsCount > 0) && (
+          <Card
+            data-testid="home-sync-alerts"
+            className="border-amber-500/60 bg-amber-50/40 dark:bg-amber-950/20"
+          >
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <AlertTriangle className="size-4 text-amber-600" />
+                Offline Sync Attention Needed
+              </CardTitle>
+              <CardDescription>
+                {syncAlerts.staleDevicesCount > 0 && (
+                  <span className="mr-3">
+                    <strong>{syncAlerts.staleDevicesCount}</strong> POS device(s) have not synced in
+                    over 2 hours during business hours.
+                  </span>
+                )}
+                {syncAlerts.pendingReviewsCount > 0 && (
+                  <span>
+                    <strong>{syncAlerts.pendingReviewsCount}</strong> offline sync item(s) awaiting
+                    review.
+                  </span>
+                )}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Link href="/app/sync">
+                <Button type="button" size="sm" variant="outline">
+                  Open Offline Sync &amp; Devices
+                </Button>
+              </Link>
+            </CardContent>
+          </Card>
+        )}
 
       {overviews.length === 0 ? (
         <Card>

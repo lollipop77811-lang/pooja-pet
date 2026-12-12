@@ -1,6 +1,9 @@
-import { PrintAgent } from './agent.js';
-import { getDefaultLogPath, loadOrPairConfig } from './config.js';
-import { RotatingLogger } from './logger.js';
+import {
+  getDefaultLogPath,
+  loadOrPairConfig,
+  PrintAgent,
+  RotatingLogger,
+} from '@restaurant-saas/print-core';
 
 async function main(): Promise<void> {
   const logger = new RotatingLogger(getDefaultLogPath());

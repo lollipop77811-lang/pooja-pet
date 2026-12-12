@@ -23,7 +23,7 @@ export class PosMenuController {
   constructor(private readonly posMenuService: PosMenuService) {}
 
   @Get('pos')
-  @RequireAnyPermission('order.create', 'menu.edit')
+  @RequireAnyPermission('order.create', 'menu.edit', 'item.toggle', 'kitchen.update')
   @ApiOperation({
     summary: 'Fetch full POS menu snapshot for an outlet and sales channel',
   })
@@ -60,7 +60,7 @@ export class PosMenuController {
   }
 
   @Get('version')
-  @RequireAnyPermission('order.create', 'menu.edit')
+  @RequireAnyPermission('order.create', 'menu.edit', 'item.toggle', 'kitchen.update')
   @ApiOperation({
     summary: 'Poll current tenant menuVersion for cache invalidation',
   })

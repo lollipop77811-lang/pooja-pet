@@ -354,7 +354,7 @@ describe('Golden Billing Tests (apps/api/test/golden/*.csv)', () => {
       const gstScheme = first.gst_scheme.toUpperCase() === 'COMPOSITION' ? 'COMPOSITION' : 'REGULAR';
       const serviceChargeBp = Number.parseInt(first.service_charge_bp, 10);
       const roundOff = first.round_off.toLowerCase() === 'nearest';
-      const prefix = `G${String(outletIdx).padStart(2, '0')}`;
+      const prefix = outletIdx.toString(36).toUpperCase().padStart(2, '0').slice(-2);
 
       // 1. Create fresh outlet and configure its exact settings
       const outletRes = await request(app.getHttpServer())

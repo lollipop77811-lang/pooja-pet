@@ -83,4 +83,12 @@ export class PinLoginDto {
   @IsString()
   @IsNotEmpty()
   pin: string;
+
+  @IsOptional()
+  @IsString()
+  deviceId?: string;
+
+  @IsOptional()
+  @IsString()
+  deviceCredential?: string;
 }

@@ -87,9 +87,9 @@ export function KitchenScreen({
 }: KitchenScreenProps) {
   const storageKey = `${STATION_STORAGE_PREFIX}${outlet.id}`;
   const [stations, setStations] = useState<KitchenStationSummary[]>([]);
-  const [selectedStationId, setSelectedStationId] = useState<string | null>(() => {
-    if (typeof window === 'undefined') return null;
-    return window.localStorage.getItem(storageKey);
+  const [selectedStationId, setSelectedStationId] = useState<string>(() => {
+    if (typeof window === 'undefined') return 'ALL';
+    return window.localStorage.getItem(storageKey) || 'ALL';
   });
   const [showStationPicker, setShowStationPicker] = useState<boolean>(false);
 
@@ -165,12 +165,11 @@ export function KitchenScreen({
         if (cancelled) return;
         setStations(list);
         if (
-          selectedStationId &&
           selectedStationId !== 'ALL' &&
           !list.some((s) => s.id === selectedStationId)
         ) {
-          setSelectedStationId(null);
-          window.localStorage.removeItem(storageKey);
+          setSelectedStationId('ALL');
+          window.localStorage.setItem(storageKey, 'ALL');
         }
       })
       .catch((err: unknown) => {
@@ -222,44 +221,47 @@ export function KitchenScreen({
     }
   }, [outlet.id, selectedStationId, triggerNewKotAlert]);
 
+  const loadKotsRef = useRef(loadKots);
   useEffect(() => {
-    if (!selectedStationId) return;
+    loadKotsRef.current = loadKots;
+  }, [loadKots]);
+
+  useEffect(() => {
     seenKotIdsRef.current = null;
     setLoading(true);
     void loadKots();
   }, [selectedStationId, loadKots]);
 
-  // WebSocket real-time subscription
+  // WebSocket real-time subscription (kept stable across audio/alert toggles)
   useEffect(() => {
-    if (!selectedStationId) return;
     const disconnect = connectRealtimeSocket({
       outletId: outlet.id,
       stationId: selectedStationId === 'ALL' ? null : selectedStationId,
       onConnectionChange: (connected) => setWsConnected(connected),
       onResyncNeeded: () => {
-        void loadKots();
+        void loadKotsRef.current();
       },
       onKotCreated: () => {
-        void loadKots();
+        void loadKotsRef.current();
       },
       onKotUpdated: () => {
-        void loadKots();
+        void loadKotsRef.current();
       },
       onKotRecalled: () => {
-        void loadKots();
+        void loadKotsRef.current();
       },
     });
     return disconnect;
-  }, [outlet.id, selectedStationId, loadKots]);
+  }, [outlet.id, selectedStationId]);
 
   // Poll every 10 seconds while disconnected
   useEffect(() => {
-    if (!selectedStationId || wsConnected) return;
+    if (wsConnected) return;
     const timer = window.setInterval(() => {
-      void loadKots();
+      void loadKotsRef.current();
     }, 10_000);
     return () => window.clearInterval(timer);
-  }, [selectedStationId, wsConnected, loadKots]);
+  }, [wsConnected]);
 
   const handleEnableAudio = () => {
     if (!audioCtxRef.current && typeof window !== 'undefined') {

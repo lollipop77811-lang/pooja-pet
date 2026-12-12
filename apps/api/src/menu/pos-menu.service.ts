@@ -169,6 +169,24 @@ export class PosMenuService {
         },
       };
 
+      await tx.menuSnapshot.upsert({
+        where: {
+          outletId_menuVersion_channelCode: {
+            outletId,
+            menuVersion: tenant.menuVersion,
+            channelCode: salesChannel.code,
+          },
+        },
+        update: {},
+        create: {
+          tenantId: user.tenantId,
+          outletId,
+          menuVersion: tenant.menuVersion,
+          channelCode: salesChannel.code,
+          payload: payload as unknown as Prisma.InputJsonValue,
+        },
+      });
+
       return { etag, notModified: false, payload };
     });
   }

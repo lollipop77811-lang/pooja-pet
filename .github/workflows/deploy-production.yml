@@ -1,0 +1,83 @@
+name: Deploy Production (Tag + Manual Approval)
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy-production:
+    runs-on: ubuntu-latest
+    # Requires manual reviewer approval in GitHub Settings -> Environments -> production
+    environment: production
+    env:
+      AWS_REGION: ap-south-1
+      ENV_PREFIX: pooja-pos-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_PROD_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push immutable release tag images
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          for svc in api dashboard admin web; do
+            docker build -f infra/docker/${svc}.Dockerfile -t "$REGISTRY/$ENV_PREFIX/$svc:$TAG" .
+            docker push "$REGISTRY/$ENV_PREFIX/$svc:$TAG"
+          done
+
+      - name: Run database migrations BEFORE starting new app version (Rule 65)
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          TASK_ARN=$(aws ecs run-task \
+            --cluster "$ENV_PREFIX-cluster" \
+            --task-definition "$ENV_PREFIX-migrate" \
+            --launch-type FARGATE \
+            --network-configuration "awsvpcConfiguration={subnets=[${{ vars.PROD_PRIVATE_SUBNETS }}],securityGroups=[${{ vars.PROD_ECS_SG }}]}" \
+            --overrides "{\"containerOverrides\":[{\"name\":\"migrate\",\"image\":\"$REGISTRY/$ENV_PREFIX/api:$TAG\"}]}" \
+            --query 'tasks[0].taskArn' --output text)
+          aws ecs wait tasks-stopped --cluster "$ENV_PREFIX-cluster" --tasks "$TASK_ARN"
+          EXIT_CODE=$(aws ecs describe-tasks --cluster "$ENV_PREFIX-cluster" --tasks "$TASK_ARN" --query 'tasks[0].containers[0].exitCode' --output text)
+          test "$EXIT_CODE" = "0"
+
+      - name: Update ECS task definitions and roll out services
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          for svc in api dashboard admin web; do
+            TASK_DEF=$(aws ecs describe-task-definition --task-definition "$ENV_PREFIX-$svc" --query 'taskDefinition')
+            NEW_DEF=$(echo "$TASK_DEF" | jq --arg IMG "$REGISTRY/$ENV_PREFIX/$svc:$TAG" 'del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy) | .containerDefinitions[0].image = $IMG')
+            REV_ARN=$(aws ecs register-task-definition --cli-input-json "$NEW_DEF" --query 'taskDefinition.taskDefinitionArn' --output text)
+            aws ecs update-service --cluster "$ENV_PREFIX-cluster" --service "$ENV_PREFIX-$svc" --task-definition "$REV_ARN" >/dev/null
+          done
+          aws ecs wait services-stable --cluster "$ENV_PREFIX-cluster" --services "$ENV_PREFIX-api" "$ENV_PREFIX-dashboard" "$ENV_PREFIX-admin" "$ENV_PREFIX-web"
+
+      - name: Build & deploy POS PWA to S3 + CloudFront
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "./packages/*" build
+          pnpm --filter pos build
+          aws s3 sync apps/pos/dist "s3://$ENV_PREFIX-pos-pwa-$AWS_REGION" --delete
+          aws cloudfront create-invalidation --distribution-id "${{ vars.PROD_POS_CF_ID }}" --paths "/*"

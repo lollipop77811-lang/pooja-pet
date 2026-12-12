@@ -1234,4 +1234,14 @@ export class AdminService {
 
     return updated;
   }
+
+  async listClosureRequests() {
+    return this.prismaAdmin.accountClosureRequest.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        tenant: { select: { id: true, name: true, status: true, taxRetentionYears: true } },
+      },
+      take: 100,
+    });
+  }
 }

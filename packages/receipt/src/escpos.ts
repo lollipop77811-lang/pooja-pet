@@ -1,5 +1,8 @@
 import { toEscPosSafeText } from './format.js';
 import type {
+  PrinterCutType,
+  PrinterDrawerPin,
+  PrinterNonLatinMode,
   ReceiptColumnCell,
   ReceiptDocument,
   ReceiptPaperWidthEscPos,
@@ -7,23 +10,54 @@ import type {
 
 export interface EscPosRenderOptions {
   paperWidth: ReceiptPaperWidthEscPos;
+  charsPerLine?: number;
+  codePage?: number;
+  useRsInsteadOfRupee?: boolean;
+  cutType?: PrinterCutType;
+  drawerPin?: PrinterDrawerPin;
+  nonLatinMode?: PrinterNonLatinMode;
   openCashDrawer?: boolean;
   beep?: boolean;
 }
 
-const ESC_INIT = Buffer.from([0x1b, 0x40]);
-const ESC_ALIGN_LEFT = Buffer.from([0x1b, 0x61, 0x00]);
-const ESC_ALIGN_CENTER = Buffer.from([0x1b, 0x61, 0x01]);
-const ESC_ALIGN_RIGHT = Buffer.from([0x1b, 0x61, 0x02]);
-const ESC_BOLD_ON = Buffer.from([0x1b, 0x45, 0x01]);
-const ESC_BOLD_OFF = Buffer.from([0x1b, 0x45, 0x00]);
-const GS_SIZE_NORMAL = Buffer.from([0x1d, 0x21, 0x00]);
-const GS_SIZE_LARGE = Buffer.from([0x1d, 0x21, 0x11]);
-const GS_CUT_PARTIAL = Buffer.from([0x1d, 0x56, 0x42, 0x00]);
-const ESC_CASH_DRAWER_KICK = Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa]);
-const ESC_BEEP = Buffer.from([0x1b, 0x42, 0x03, 0x02]);
+const textEncoder = new TextEncoder();
 
-export function getLineWidth(paperWidth: ReceiptPaperWidthEscPos): number {
+function encodeAscii(str: string): Uint8Array {
+  return textEncoder.encode(str);
+}
+
+function concatUint8Arrays(chunks: Uint8Array[]): Uint8Array {
+  const totalLen = chunks.reduce((sum, c) => sum + c.length, 0);
+  const out = new Uint8Array(totalLen);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
+}
+
+const ESC_INIT = new Uint8Array([0x1b, 0x40]);
+const ESC_ALIGN_LEFT = new Uint8Array([0x1b, 0x61, 0x00]);
+const ESC_ALIGN_CENTER = new Uint8Array([0x1b, 0x61, 0x01]);
+const ESC_ALIGN_RIGHT = new Uint8Array([0x1b, 0x61, 0x02]);
+const ESC_BOLD_ON = new Uint8Array([0x1b, 0x45, 0x01]);
+const ESC_BOLD_OFF = new Uint8Array([0x1b, 0x45, 0x00]);
+const GS_SIZE_NORMAL = new Uint8Array([0x1d, 0x21, 0x00]);
+const GS_SIZE_LARGE = new Uint8Array([0x1d, 0x21, 0x11]);
+const GS_CUT_PARTIAL = new Uint8Array([0x1d, 0x56, 0x42, 0x00]);
+const GS_CUT_FULL = new Uint8Array([0x1d, 0x56, 0x41, 0x00]);
+const ESC_CASH_DRAWER_KICK = new Uint8Array([0x1b, 0x70, 0x00, 0x19, 0xfa]);
+const ESC_CASH_DRAWER_KICK_PIN5 = new Uint8Array([0x1b, 0x70, 0x01, 0x19, 0xfa]);
+const ESC_BEEP = new Uint8Array([0x1b, 0x42, 0x03, 0x02]);
+
+export function getLineWidth(
+  paperWidth: ReceiptPaperWidthEscPos,
+  charsPerLineOverride?: number,
+): number {
+  if (charsPerLineOverride && charsPerLineOverride > 0) {
+    return charsPerLineOverride;
+  }
   return paperWidth === 58 ? 32 : 48;
 }
 
@@ -178,8 +212,20 @@ export function renderEscPosText(
  * Renders a neutral ReceiptDocument to an ESC/POS byte Buffer.
  */
 export function toEscPos(doc: ReceiptDocument, options: EscPosRenderOptions): Buffer {
-  const lineWidth = getLineWidth(options.paperWidth);
-  const chunks: Buffer[] = [ESC_INIT];
+  const lineWidth = getLineWidth(options.paperWidth, options.charsPerLine);
+  const chunks: Uint8Array[] = [ESC_INIT];
+  if (typeof options.codePage === 'number' && options.codePage >= 0 && options.codePage <= 255) {
+    chunks.push(new Uint8Array([0x1b, 0x74, options.codePage]));
+  }
+
+  const normalizeText = (raw: string): string => {
+    const withCurrency =
+      options.useRsInsteadOfRupee === false ? raw : raw.replaceAll('₹', 'Rs.');
+    if (options.nonLatinMode === 'SKIP') {
+      return withCurrency.replace(/[^\x20-\x7E\r\n]/g, '').trim();
+    }
+    return toEscPosSafeText(withCurrency);
+  };
 
   for (const block of doc.blocks) {
     switch (block.type) {
@@ -194,11 +240,11 @@ export function toEscPos(doc: ReceiptDocument, options: EscPosRenderOptions): Bu
         chunks.push(block.bold ? ESC_BOLD_ON : ESC_BOLD_OFF);
         chunks.push(block.size === 'large' ? GS_SIZE_LARGE : GS_SIZE_NORMAL);
 
-        const safeText = toEscPosSafeText(block.escPosText ?? block.text);
+        const safeText = normalizeText(block.escPosText ?? block.text);
         const effectiveWidth = block.size === 'large' ? Math.floor(lineWidth / 2) : lineWidth;
         const wrapped = wrapText(safeText, effectiveWidth);
         for (const line of wrapped) {
-          chunks.push(Buffer.from(`${line}\n`, 'ascii'));
+          chunks.push(encodeAscii(`${line}\n`));
         }
 
         chunks.push(GS_SIZE_NORMAL);
@@ -211,7 +257,7 @@ export function toEscPos(doc: ReceiptDocument, options: EscPosRenderOptions): Bu
         chunks.push(ESC_ALIGN_LEFT);
         chunks.push(anyBold ? ESC_BOLD_ON : ESC_BOLD_OFF);
         for (const line of formatColumns(block.columns, lineWidth)) {
-          chunks.push(Buffer.from(`${line}\n`, 'ascii'));
+          chunks.push(encodeAscii(`${line}\n`));
         }
         chunks.push(ESC_BOLD_OFF);
         break;
@@ -219,15 +265,15 @@ export function toEscPos(doc: ReceiptDocument, options: EscPosRenderOptions): Bu
       case 'separator': {
         chunks.push(ESC_ALIGN_LEFT);
         const ch = block.char ?? '-';
-        chunks.push(Buffer.from(`${ch.repeat(lineWidth)}\n`, 'ascii'));
+        chunks.push(encodeAscii(`${ch.repeat(lineWidth)}\n`));
         break;
       }
       case 'qr': {
         chunks.push(ESC_ALIGN_CENTER);
         const label = block.label ? `[QR: ${toEscPosSafeText(block.label)}]` : '[QR]';
-        chunks.push(Buffer.from(`${label}\n`, 'ascii'));
+        chunks.push(encodeAscii(`${label}\n`));
         for (const line of wrapText(toEscPosSafeText(block.payload), lineWidth)) {
-          chunks.push(Buffer.from(`${line}\n`, 'ascii'));
+          chunks.push(encodeAscii(`${line}\n`));
         }
         chunks.push(ESC_ALIGN_LEFT);
         break;
@@ -235,15 +281,20 @@ export function toEscPos(doc: ReceiptDocument, options: EscPosRenderOptions): Bu
     }
   }
 
-  chunks.push(Buffer.from('\n\n\n', 'ascii'));
+  chunks.push(encodeAscii('\n\n\n'));
   if (options.beep) {
     chunks.push(ESC_BEEP);
   }
-  chunks.push(GS_CUT_PARTIAL);
-
-  if (options.openCashDrawer) {
-    chunks.push(ESC_CASH_DRAWER_KICK);
+  if (options.cutType === 'FULL') {
+    chunks.push(GS_CUT_FULL);
+  } else if (options.cutType !== 'NONE') {
+    chunks.push(GS_CUT_PARTIAL);
   }
 
-  return Buffer.concat(chunks);
+  if (options.openCashDrawer && options.drawerPin !== 'NONE') {
+    chunks.push(options.drawerPin === 1 ? ESC_CASH_DRAWER_KICK_PIN5 : ESC_CASH_DRAWER_KICK);
+  }
+
+  const out = concatUint8Arrays(chunks);
+  return (typeof Buffer !== 'undefined' ? Buffer.from(out) : out) as Buffer;
 }

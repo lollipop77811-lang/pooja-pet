@@ -161,6 +161,8 @@ model PosOrder {
   totals             Json            @default("{}")
   notes              String?
   version            Int             @default(1)
+  deviceId           String?         @map("device_id") @db.Uuid
+  receivedAt         DateTime?       @map("received_at")
   createdBy          String          @map("created_by") @db.Uuid
   readyAt            DateTime?       @map("ready_at")
   closedAt           DateTime?       @map("closed_at")
@@ -277,6 +279,9 @@ model Invoice {
   totals         Json
   sellerSnapshot Json                @map("seller_snapshot")
   status         InvoiceStatus       @default(ISSUED)
+  deviceId       String?             @map("device_id") @db.Uuid
+  receivedAt     DateTime?           @map("received_at")
+  isFlagged      Boolean             @default(false) @map("is_flagged")
   createdAt      DateTime            @default(now()) @map("created_at")
   updatedAt      DateTime            @updatedAt @map("updated_at")
 
@@ -607,4 +612,83 @@ model CashMovement {
   @@index([tenantId, daySessionId])
   @@index([tenantId, outletId])
   @@map("cash_movement")
+}
+
+enum SyncReviewStatus {
+  PENDING
+  APPROVED
+  RESOLVED
+  DISMISSED
+}
+
+// 73. pos_device (offline-capable POS terminal registration)
+model PosDevice {
+  id                String    @id @default(uuid()) @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  outletId          String    @map("outlet_id") @db.Uuid
+  name              String
+  deviceCode        String    @map("device_code") @db.VarChar(2)
+  invoiceSeries     String    @map("invoice_series") @db.VarChar(8)
+  credentialHash    String    @map("credential_hash")
+  lastSyncedAt      DateTime? @map("last_synced_at")
+  lastInvoiceNoByFy Json      @default("{}") @map("last_invoice_no_by_fy")
+  revokedAt         DateTime? @map("revoked_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet            Outlet    @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([outletId, deviceCode])
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId])
+  @@map("pos_device")
+}
+
+// 74. menu_snapshot (/menu/pos snapshot per outlet & menu_version, retained >= 30 days)
+model MenuSnapshot {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  outletId    String   @map("outlet_id") @db.Uuid
+  menuVersion Int      @map("menu_version")
+  channelCode String   @map("channel_code")
+  payload     Json
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet      Outlet   @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([outletId, menuVersion, channelCode])
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId, menuVersion])
+  @@map("menu_snapshot")
+}
+
+// 75. sync_review (flagged offline bills, invoice gaps, duplicate tables)
+model SyncReview {
+  id             String           @id @default(uuid()) @db.Uuid
+  tenantId       String           @map("tenant_id") @db.Uuid
+  outletId       String           @map("outlet_id") @db.Uuid
+  deviceId       String?          @map("device_id") @db.Uuid
+  orderId        String?          @map("order_id") @db.Uuid
+  invoiceId      String?          @map("invoice_id") @db.Uuid
+  clientId       String?          @map("client_id") @db.Uuid
+  reason         String
+  status         SyncReviewStatus @default(PENDING)
+  details        Json             @default("{}")
+  resolvedBy     String?          @map("resolved_by") @db.Uuid
+  resolvedAt     DateTime?        @map("resolved_at")
+  resolutionNote String?          @map("resolution_note")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outlet         Outlet           @relation(fields: [tenantId, outletId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, outletId, status])
+  @@map("sync_review")
 }

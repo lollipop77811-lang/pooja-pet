@@ -32,6 +32,71 @@ interface OutboxFailedDto {
   lastError: string | null;
 }
 
+interface PosDeviceDto {
+  id: string;
+  name: string;
+  deviceCode: string;
+  lastSyncedAt: string | null;
+  revokedAt: string | null;
+}
+
+interface SyncReviewDto {
+  id: string;
+  reason: string;
+  status: string;
+}
+
+async function computeSyncAlerts(
+  me: Awaited<ReturnType<typeof requireServerPermissions>>["me"],
+  runner: Awaited<ReturnType<typeof requireServerPermissions>>["runner"],
+  overviews: OutletHomeOverview[],
+) {
+  let staleDevicesCount = 0;
+  let pendingReviewsCount = 0;
+  if (!me.permissions.includes("report.view") && !me.permissions.includes("settings.manage")) {
+    return { staleDevicesCount, pendingReviewsCount };
+  }
+  const nowMs = Date.now();
+  const istHour = new Date(nowMs + 330 * 60_000).getUTCHours();
+  const isBusinessHours = istHour >= 8 && istHour <= 23;
+  const twoHoursMs = 2 * 60 * 60 * 1000;
+
+  const syncChecks = await Promise.all(
+    me.outlets.map(async (outlet, idx) => {
+      const [devRes, revRes] = await Promise.all([
+        runner.call<PosDeviceDto[]>(
+          `/outlets/${outlet.id}/pos-devices`,
+          { method: "GET" },
+          "Unable to load POS devices.",
+        ),
+        runner.call<SyncReviewDto[]>(
+          `/sync/review?outletId=${outlet.id}&status=PENDING`,
+          { method: "GET" },
+          "Unable to load sync reviews.",
+        ),
+      ]);
+      let stale = 0;
+      const dayOpen = overviews[idx]?.dayStatus === "OPEN";
+      if ((isBusinessHours || dayOpen) && devRes.status === "ok" && Array.isArray(devRes.data)) {
+        stale = devRes.data.filter((d) => {
+          if (d.revokedAt) return false;
+          if (!d.lastSyncedAt) return true;
+          return nowMs - new Date(d.lastSyncedAt).getTime() > twoHoursMs;
+        }).length;
+      }
+      const pending =
+        revRes.status === "ok" && Array.isArray(revRes.data) ? revRes.data.length : 0;
+      return { stale, pending };
+    }),
+  );
+
+  for (const item of syncChecks) {
+    staleDevicesCount += item.stale;
+    pendingReviewsCount += item.pending;
+  }
+  return { staleDevicesCount, pendingReviewsCount };
+}
+
 export default async function DashboardHomePage() {
   const { me, runner } = await requireServerPermissions([]);
 
@@ -177,6 +242,8 @@ export default async function DashboardHomePage() {
     }
   }
 
+  const syncAlerts = await computeSyncAlerts(me, runner, overviews);
+
   let checklist: OnboardingChecklistResponse | null = null;
   const checklistRes = await runner.call<OnboardingChecklistResponse>(
     "/onboarding/checklist",
@@ -200,6 +267,7 @@ export default async function DashboardHomePage() {
           negativeStockCount,
           failedOutboxEvents,
         }}
+        syncAlerts={syncAlerts}
       />
     </>
   );

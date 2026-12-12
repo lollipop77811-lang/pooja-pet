@@ -21,6 +21,7 @@ import {
   Menu,
   Package,
   Receipt,
+  RefreshCw,
   ScrollText,
   Settings,
   ShoppingCart,
@@ -87,6 +88,7 @@ const NAV_ICONS: Record<SidebarItemId, LucideIcon> = {
   "settings-staff": UserCog,
   "settings-subscription": CreditCard,
   settings: Settings,
+  sync: RefreshCw,
   "audit-log": ScrollText,
 };
 

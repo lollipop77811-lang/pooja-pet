@@ -1,1 +1,19 @@
 @import "tailwindcss";
+
+@media print {
+  body.pos-printing-58mm {
+    width: 58mm;
+    margin: 0;
+    padding: 0;
+    background: #fff;
+    color: #000;
+  }
+
+  body.pos-printing-80mm {
+    width: 80mm;
+    margin: 0;
+    padding: 0;
+    background: #fff;
+    color: #000;
+  }
+}

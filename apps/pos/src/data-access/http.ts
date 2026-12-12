@@ -81,18 +81,53 @@ export function subscribeConnection(listener: (state: ConnectionState) => void):
   };
 }
 
+const HEALTH_CHECK_INTERVAL_MS = 15_000;
+
+export async function checkServerHealth(): Promise<ConnectionState> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    setConnectionState('offline');
+    return 'offline';
+  }
+  const startedAt = performance.now();
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/health`, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      setConnectionState('offline');
+      return 'offline';
+    }
+    const elapsedMs = performance.now() - startedAt;
+    const next: ConnectionState = elapsedMs > SLOW_THRESHOLD_MS ? 'slow' : 'online';
+    setConnectionState(next);
+    return next;
+  } catch {
+    setConnectionState('offline');
+    return 'offline';
+  }
+}
+
 export function initConnectionMonitor(): () => void {
   if (typeof window === 'undefined') return () => {};
 
-  const handleOnline = () => setConnectionState('online');
+  const handleOnline = () => {
+    void checkServerHealth();
+  };
   const handleOffline = () => setConnectionState('offline');
 
   window.addEventListener('online', handleOnline);
   window.addEventListener('offline', handleOffline);
 
+  void checkServerHealth();
+  const intervalId = window.setInterval(() => {
+    void checkServerHealth();
+  }, HEALTH_CHECK_INTERVAL_MS);
+
   return () => {
     window.removeEventListener('online', handleOnline);
     window.removeEventListener('offline', handleOffline);
+    window.clearInterval(intervalId);
   };
 }
 

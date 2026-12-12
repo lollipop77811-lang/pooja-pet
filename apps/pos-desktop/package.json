@@ -1,0 +1,25 @@
+{
+  "name": "pos-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pooja POS Desktop for Windows 10/11 64-bit counters",
+  "main": "./dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "tsc --noEmit",
+    "test": "vitest run",
+    "dist:win": "pnpm build && electron-builder --win nsis --x64 --config electron-builder.yml"
+  },
+  "dependencies": {
+    "@restaurant-saas/print-core": "workspace:*",
+    "@sentry/electron": "^5.11.0",
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "^35.1.5",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5",
+    "vitest": "^4.1.12"
+  }
+}

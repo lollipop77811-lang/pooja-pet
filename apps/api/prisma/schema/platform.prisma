@@ -207,3 +207,78 @@ model ActivationEvent {
   @@index([eventType])
   @@map("activation_event")
 }
+
+enum DataExportStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum AccountClosureStatus {
+  REQUESTED
+  CONFIRMED
+  CANCELLED
+  PURGED
+}
+
+// 73. data_export_job (DPDP Owner full data export, RLS enabled)
+model DataExportJob {
+  id                String           @id @default(uuid()) @db.Uuid
+  tenantId          String           @map("tenant_id") @db.Uuid
+  requestedBy       String           @map("requested_by") @db.Uuid
+  status            DataExportStatus @default(PENDING)
+  storageKey        String?          @map("storage_key")
+  downloadTokenHash String?          @map("download_token_hash")
+  expiresAt         DateTime?        @map("expires_at")
+  error             String?
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([tenantId, createdAt])
+  @@map("data_export_job")
+}
+
+// 74. account_closure_request (DPDP account closure + tax retention, RLS enabled)
+model AccountClosureRequest {
+  id                 String               @id @default(uuid()) @db.Uuid
+  tenantId           String               @map("tenant_id") @db.Uuid
+  requestedBy        String               @map("requested_by") @db.Uuid
+  reason             String?
+  status             AccountClosureStatus @default(REQUESTED)
+  graceEndsAt        DateTime             @map("grace_ends_at")
+  taxRetentionUntil  DateTime             @map("tax_retention_until")
+  confirmedByAdminId String?              @map("confirmed_by_admin_id") @db.Uuid
+  confirmedAt        DateTime?            @map("confirmed_at")
+  purgedAt           DateTime?            @map("purged_at")
+  createdAt          DateTime             @default(now()) @map("created_at")
+  updatedAt          DateTime             @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([status, graceEndsAt])
+  @@map("account_closure_request")
+}
+
+// 75. pilot_feedback (in-app feedback from dashboard & POS, RLS enabled)
+model PilotFeedback {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  outletId   String?  @map("outlet_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  app        String
+  page       String
+  comment    String
+  screenshot String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([createdAt])
+  @@map("pilot_feedback")
+}

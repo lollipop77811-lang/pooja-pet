@@ -17,7 +17,11 @@ import {
   CurrentUser,
 } from '../auth/decorators/current-user.decorator.js';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator.js';
-import { CreatePrinterDto, UpdatePrinterDto } from './dto/printing.dto.js';
+import {
+  CreatePrinterDto,
+  SavePrinterDiagnosticsDto,
+  UpdatePrinterDto,
+} from './dto/printing.dto.js';
 import { PrintingService } from './printing.service.js';
 
 @Controller()
@@ -25,7 +29,7 @@ export class PrintersController {
   constructor(private readonly printingService: PrintingService) {}
 
   @Get('outlets/:id/printers')
-  @RequirePermission('settings.manage')
+  @RequirePermission('settings.manage', 'order.create', 'payment.collect')
   listPrinters(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -76,6 +80,28 @@ export class PrintersController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<PrintJob> {
     return this.printingService.queueTestPrint(user, id);
+  }
+
+  @Post('printers/:id/diagnostics/test')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('settings.manage')
+  diagnosticsTestPrint(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PrintJob> {
+    return this.printingService.queueDiagnosticsTestPrint(user, id);
+  }
+
+  @Post('printers/:id/diagnostics')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('settings.manage')
+  saveDiagnostics(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SavePrinterDiagnosticsDto,
+    @Req() req: Request,
+  ): Promise<Printer> {
+    return this.printingService.saveDiagnosticsResult(user, id, dto, this.extractIp(req));
   }
 
   private extractIp(req: Request): string {

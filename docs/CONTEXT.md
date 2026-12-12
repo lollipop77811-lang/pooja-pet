@@ -57,3 +57,11 @@ Rules that never change:
 54. A suspended (read-only) tenant can still log in, view and export its data, but cannot create orders, bills or other new records.
 55. Every Super Admin action is audit-logged with the admin's id; login-as needs a reason, lasts at most 30 minutes, and appears in the customer's own audit log.
 56. Platform invoices (what we bill our customers) use their own gapless series and never mix with customers' restaurant invoices.
+
+## Offline and production rules (added in Stage 7)
+60. Offline, the POS may create orders, add items, send KOTs to local printers, apply discounts within the limit, take payments and issue bills. Anything needing manager approval, menu changes, day close and reports are online-only.
+61. Each POS device has its own registered device code and invoice series. Offline, the device allocates the next number in its own series; the server accepts only the expected next number for that series and reports any gap.
+62. Offline commands are stored in a persistent queue on the device and replayed in order with their client_id. Commands are never dropped silently; failures go to a "needs attention" list.
+63. Offline bills are calculated with packages/pricing against the device's cached menu_version. On sync the server recalculates against that menu version; a difference is flagged for review, never applied silently to an issued bill.
+64. A device cannot log out, wipe data or unregister while it has unsynced commands.
+65. Production data is never used in development or testing. Migrations must be backwards compatible with the previous app version (expand, then contract).

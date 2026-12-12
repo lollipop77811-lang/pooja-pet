@@ -1,0 +1,10 @@
+title = "Pooja POS gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow synthetic dummy test strings in log-redaction unit test"
+paths = [
+  '''apps/api/test/log-redaction\.spec\.ts''',
+]

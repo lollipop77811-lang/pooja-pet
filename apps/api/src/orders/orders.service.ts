@@ -27,6 +27,7 @@ import {
 } from '@restaurant-saas/pricing';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { maskDinerName, maskDinerPhone } from '../privacy/privacy.service.js';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator.js';
 import {
   enqueueInventoryOutboxEvent,
@@ -1071,17 +1072,67 @@ export class OrdersService {
 
     const financialYear = computeFinancialYear(new Date());
     const prefix = this.invoicesService.resolveInvoicePrefix(outlet.settings, outlet.code);
+
+    let invoiceSeries = prefix;
+    let deviceCode: string | undefined;
+    let resolvedDeviceId: string | undefined;
+    if (user.deviceId) {
+      const posDevice = await tx.posDevice.findFirst({
+        where: {
+          id: user.deviceId,
+          tenantId: user.tenantId,
+          outletId: outlet.id,
+        },
+        select: {
+          id: true,
+          deviceCode: true,
+          invoiceSeries: true,
+          lastInvoiceNoByFy: true,
+          revokedAt: true,
+        },
+      });
+      if (!posDevice || posDevice.revokedAt) {
+        throw new ForbiddenException('POS device has been revoked');
+      }
+      deviceCode = posDevice.deviceCode;
+      invoiceSeries = `${prefix}${posDevice.deviceCode}`;
+      resolvedDeviceId = posDevice.id;
+    }
+
     const sequenceNo = await this.invoicesService.allocateSequenceNumber(tx, {
       tenantId: user.tenantId,
       outletId: outlet.id,
-      series: prefix,
+      series: invoiceSeries,
       financialYear,
     });
     const invoiceNumber = this.invoicesService.formatInvoiceNumber(
       prefix,
       financialYear,
       sequenceNo,
+      deviceCode,
     );
+
+    if (resolvedDeviceId) {
+      const existingDevice = await tx.posDevice.findUniqueOrThrow({
+        where: { id: resolvedDeviceId },
+        select: { lastInvoiceNoByFy: true },
+      });
+      const currentMap =
+        existingDevice.lastInvoiceNoByFy &&
+        typeof existingDevice.lastInvoiceNoByFy === 'object' &&
+        !Array.isArray(existingDevice.lastInvoiceNoByFy)
+          ? (existingDevice.lastInvoiceNoByFy as Record<string, number>)
+          : {};
+      await tx.posDevice.update({
+        where: { id: resolvedDeviceId },
+        data: {
+          lastInvoiceNoByFy: {
+            ...currentMap,
+            [financialYear]: sequenceNo,
+          },
+        },
+      });
+    }
 
     const settingsObj =
       outlet.settings && typeof outlet.settings === 'object' && !Array.isArray(outlet.settings)
@@ -1114,10 +1165,11 @@ export class OrdersService {
         orderId: order.id,
         businessDate: order.businessDate,
         documentType,
-        series: prefix,
+        series: invoiceSeries,
         financialYear,
         sequenceNo,
         invoiceNumber,
+        deviceId: resolvedDeviceId ?? null,
         totals: totalsJson,
         sellerSnapshot: sellerSnapshot as unknown as Prisma.InputJsonValue,
       },
@@ -1283,13 +1335,29 @@ export class OrdersService {
         },
         include: ORDER_INCLUDE,
         orderBy: { createdAt: 'desc' },
-      });
+      }).then((rows) =>
+        user.role === 'OWNER'
+          ? rows
+          : rows.map((row) => ({
+              ...row,
+              customerName: maskDinerName(row.customerName),
+              customerPhone: maskDinerPhone(row.customerPhone),
+            })),
+      );
     });
   }
 
   async findOne(user: AuthenticatedUser, orderId: string): Promise<PosOrderWithDetails> {
     return this.prisma.withTenant(user.tenantId, async (tx) => {
-      return this.loadOrderOrThrow(tx, user, orderId);
+      const order = await this.loadOrderOrThrow(tx, user, orderId);
+      if (user.role === 'OWNER') {
+        return order;
+      }
+      return {
+        ...order,
+        customerName: maskDinerName(order.customerName),
+        customerPhone: maskDinerPhone(order.customerPhone),
+      };
     });
   }
 

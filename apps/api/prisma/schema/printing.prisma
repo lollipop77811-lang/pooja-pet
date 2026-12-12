@@ -31,8 +31,11 @@ model Printer {
   connection PrinterConnection @default(LAN)
   host       String?
   port       Int               @default(9100)
-  paperWidth Int               @default(80) @map("paper_width")
-  isDefault  Boolean           @default(false) @map("is_default")
+  paperWidth  Int               @default(80) @map("paper_width")
+  model       String?
+  settings    Json              @default("{}")
+  diagnostics Json              @default("{}")
+  isDefault   Boolean           @default(false) @map("is_default")
   archivedAt DateTime?         @map("archived_at")
   createdAt  DateTime          @default(now()) @map("created_at")
   updatedAt  DateTime          @updatedAt @map("updated_at")

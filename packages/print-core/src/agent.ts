@@ -1,7 +1,7 @@
 import { WebSocket } from 'ws';
 import type { PrintAgentConfig } from './config.js';
 import type { RotatingLogger } from './logger.js';
-import { sendToLanPrinter } from './printer-transport.js';
+import { sendToLanPrinter, sendToWindowsRawPrinter } from './printer-transport.js';
 
 export interface PrintJobMessage {
   type: 'PRINT_JOB';
@@ -141,9 +141,11 @@ export class PrintAgent {
           throw new Error(`LAN printer "${job.printer.name}" is missing host`);
         }
         await sendToLanPrinter(job.printer.host, job.printer.port, rawBytes, 5_000);
+      } else if (job.printer.connection === 'AGENT_USB') {
+        await sendToWindowsRawPrinter(job.printer.name, rawBytes);
       } else {
         throw new Error(
-          `Printer connection "${job.printer.connection}" requires local USB share configuration`,
+          `Printer connection "${job.printer.connection}" is not supported by print agent`,
         );
       }
 

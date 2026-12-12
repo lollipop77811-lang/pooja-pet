@@ -1,0 +1,13 @@
+title = "Pooja POS gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic dummy JWT fixtures in log-redaction unit test"
+paths = [
+  '''apps/api/test/log-redaction\.spec\.ts''',
+]
+commits = [
+  "5ac3bc109b48e9ed167968d42a85f219274a03c8",
+]

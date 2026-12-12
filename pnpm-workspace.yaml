@@ -20,6 +20,6 @@ overrides:
   tar: '>=8.0.2'
   undici: '>=6.29.1'
   tmp: '>=0.2.6'
-  effect: '>=3.22.1'
+  effect: '^3.22.1'
   deepmerge-ts: '>=8.0.0'
   minimatch: '>=11.0.7'

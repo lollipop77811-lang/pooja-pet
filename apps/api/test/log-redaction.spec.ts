@@ -13,10 +13,15 @@ const FORBIDDEN_LOG_PATTERNS = [
 
 describe('Structured Log Redaction & CI Log Pattern Scan', () => {
   it('redacts PINs, OTPs, tokens, full phone numbers, salary amounts, and card numbers', () => {
+    const fakeJwt = [
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9',
+      'eyJzdWIiOiIxMjM0NTY3ODkwIn0',
+      'SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c',
+    ].join('.');
     const samplePayload = {
       pin: '1234',
       otp: '654321',
-      accessToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c',
+      accessToken: fakeJwt,
       customerPhone: '+919876543210',
       grossPaise: 4500000,
       netPaise: 4200000,
@@ -38,8 +43,9 @@ describe('Structured Log Redaction & CI Log Pattern Scan', () => {
       expect(serialized).not.toMatch(pattern);
     }
 
+    const shortJwt = ['eyJhbGciOiJIUzI1NiJ9', 'eyJ1c2VyIjoiYSJ9', 'sig12345678'].join('.');
     const sanitizedMsg = redactSensitiveValues(
-      'Auth failed for +919876543210 token=eyJhbGciOiJIUzI1NiJ9.eyJ1c2VyIjoiYSJ9.sig12345678 card 5123456789012345',
+      `Auth failed for +919876543210 token=${shortJwt} card 5123456789012345`,
     );
     for (const pattern of FORBIDDEN_LOG_PATTERNS) {
       expect(sanitizedMsg).not.toMatch(pattern);

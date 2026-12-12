@@ -383,6 +383,7 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
 
       // We expect all 31 tenant tables (7 Stage 1 + 10 Stage 2 menu tables + import_job + 10 Stage 3 order/billing tables + 3 printing tables)
       const expectedTables = [
+        'account_closure_request',
         'activation_event',
         'addon',
         'addon_group',
@@ -393,6 +394,7 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
         'cash_movement',
         'channel_price',
         'credit_note',
+        'data_export_job',
         'day_session',
         'dining_area',
         'dining_table',
@@ -419,6 +421,7 @@ describe('Tenant Isolation & Row-Level Security Integration Tests', () => {
         'outbox_event',
         'outlet',
         'payment',
+        'pilot_feedback',
         'platform_invoice',
         'pos_device',
         'pos_order',

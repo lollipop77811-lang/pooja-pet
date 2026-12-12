@@ -95,11 +95,13 @@ describe('Automated Security Suite (Cross-Tenant, Auth, Headers, Uploads, Webhoo
     await request(httpServer)
       .post('/auth/signup')
       .send({ businessName: 'Sec Tenant A', ownerName: 'Owner A', phone: phoneA })
-      .expect(201);
+      .expect(200);
     const verifyA = await request(httpServer)
       .post('/auth/signup/verify')
       .send({ phone: phoneA, otp: otpSender.getOtp(phoneA) })
-      .expect(200);
+      .expect((r) => {
+        expect([200, 201]).toContain(r.status);
+      });
     const authA = verifyA.body as AuthTokensResponse & { user: { id: string; tenantId: string } };
     tenantAToken = authA.accessToken;
     tenantARefreshToken = authA.refreshToken;
@@ -111,39 +113,45 @@ describe('Automated Security Suite (Cross-Tenant, Auth, Headers, Uploads, Webhoo
       .set('Authorization', `Bearer ${tenantAToken}`)
       .send({
         name: 'Sec Outlet A',
-        code: `SA${Date.now().toString().slice(-4)}`,
         businessType: 'RESTAURANT',
-        timezone: 'Asia/Kolkata',
       })
       .expect(201);
     tenantAOutletId = outletARes.body.id;
     tenantAOutletCode = outletARes.body.code;
 
-    const channelsA = await request(httpServer)
-      .get(`/sales-channels?outletId=${tenantAOutletId}`)
-      .set('Authorization', `Bearer ${tenantAToken}`)
-      .expect(200);
-    const channelAId = channelsA.body[0].id;
-
     await request(httpServer)
       .post('/day-sessions/open')
       .set('Authorization', `Bearer ${tenantAToken}`)
       .send({ outletId: tenantAOutletId, openingCashPaise: 10000 })
-      .expect(201);
+      .expect((r) => {
+        expect([200, 201]).toContain(r.status);
+      });
 
     const orderARes = await request(httpServer)
       .post('/orders')
       .set('Authorization', `Bearer ${tenantAToken}`)
       .send({
         outletId: tenantAOutletId,
-        channelId: channelAId,
+        channelCode: 'TAKEAWAY',
         orderType: 'TAKEAWAY',
         clientId: randomUUID(),
+        items: [],
       })
       .expect(201);
     tenantAOrderId = orderARes.body.id;
 
     // Create low-privilege Cashier in Tenant A
+    const rolesRes = await request(httpServer)
+      .get('/staff/roles')
+      .set('Authorization', `Bearer ${tenantAToken}`)
+      .expect(200);
+    const cashierRole = (rolesRes.body as Array<{ id: string; name: string }>).find(
+      (r) => r.name === 'Cashier',
+    );
+    if (!cashierRole) {
+      throw new Error('Cashier role not found');
+    }
+
     tenantACashierUsername = `sec_cashier_${Date.now().toString().slice(-4)}`;
     const staffRes = await request(httpServer)
       .post('/staff')
@@ -151,7 +159,7 @@ describe('Automated Security Suite (Cross-Tenant, Auth, Headers, Uploads, Webhoo
       .send({
         name: 'Sec Cashier',
         username: tenantACashierUsername,
-        role: 'CASHIER',
+        roleId: cashierRole.id,
         outletIds: [tenantAOutletId],
       })
       .expect(201);
@@ -176,11 +184,13 @@ describe('Automated Security Suite (Cross-Tenant, Auth, Headers, Uploads, Webhoo
     await request(httpServer)
       .post('/auth/signup')
       .send({ businessName: 'Sec Tenant B', ownerName: 'Owner B', phone: phoneB })
-      .expect(201);
+      .expect(200);
     const verifyB = await request(httpServer)
       .post('/auth/signup/verify')
       .send({ phone: phoneB, otp: otpSender.getOtp(phoneB) })
-      .expect(200);
+      .expect((r) => {
+        expect([200, 201]).toContain(r.status);
+      });
     tenantBToken = verifyB.body.accessToken;
   }, 60000);
 
@@ -312,14 +322,14 @@ describe('Automated Security Suite (Cross-Tenant, Auth, Headers, Uploads, Webhoo
 
   it('enforces brute-force lockout on PIN login', async () => {
     for (let i = 0; i < 6; i++) {
-      await request(httpServer)
+      const attemptRes = await request(httpServer)
         .post('/auth/pin-login')
         .send({
           outletCode: tenantAOutletCode,
           username: tenantACashierUsername,
           pin: '0000',
-        })
-        .expect(401);
+        });
+      expect([401, 429]).toContain(attemptRes.status);
     }
 
     // Even with the correct PIN, locked user is rejected

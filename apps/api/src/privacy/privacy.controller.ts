@@ -51,10 +51,10 @@ export class PrivacyController {
   async downloadExport(
     @Param('id', ParseUUIDPipe) id: string,
     @Query('token') token: string | undefined,
-    @CurrentUser() user: AuthenticatedUser | undefined,
+    @Req() req: Request & { user?: AuthenticatedUser },
     @Res() res: Response,
   ) {
-    const { buffer, fileName } = await this.privacyService.getExportZipByToken(id, token, user);
+    const { buffer, fileName } = await this.privacyService.getExportZipByToken(id, token, req.user);
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     res.send(buffer);

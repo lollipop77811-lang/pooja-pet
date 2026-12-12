@@ -10,7 +10,7 @@ import { io, type Socket } from 'socket.io-client';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PrintAgent } from '../../print-agent/src/agent.js';
+import { PrintAgent } from '../../../packages/print-core/src/agent.js';
 import { startVirtualPrinter, type VirtualPrinterHandle } from '../../../tools/virtual-printer/src/server.js';
 import { AppModule } from '../src/app.module.js';
 import type { AuthTokensResponse } from '../src/auth/auth.service.js';

@@ -12,3 +12,14 @@ allowBuilds:
   esbuild: true
   msgpackr-extract: false
   prisma: true
+
+overrides:
+  ws: '>=8.23.0'
+  unzipper: '>=0.12.5'
+  cross-spawn: '>=7.1.1'
+  tar: '>=8.0.2'
+  undici: '>=6.29.1'
+  tmp: '>=0.2.6'
+  effect: '>=3.22.1'
+  deepmerge-ts: '>=8.0.0'
+  minimatch: '>=11.0.7'

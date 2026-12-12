@@ -1,0 +1,10 @@
+{
+  "version": "1.7.0",
+  "date": "2026-12-10",
+  "title": "Offline POS, Printer Diagnostics & Pilot Tools",
+  "items": [
+    "Offline mode: take dine-in/takeaway orders, print KOTs, and issue bills even when the internet drops.",
+    "Printer diagnostics: print a test ruler, code-page ₹ check, QR, and cash drawer test from Settings -> Printers.",
+    "In-app Feedback button: share quick comments or screenshots directly with the team."
+  ]
+}

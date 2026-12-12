@@ -141,12 +141,7 @@ export function OrderScreen({
         ? 'AUTO_ON_SAVE'
         : 'MANUAL';
 
-  // Sync cloud kitchen default channel to ONLINE
-  useEffect(() => {
-    if (isCloudKitchen && channelCode !== 'ONLINE') {
-      onChannelChange('ONLINE');
-    }
-  }, [isCloudKitchen, channelCode, onChannelChange]);
+  // Cloud kitchens can switch freely between TAKEAWAY, DELIVERY, and ONLINE channels.
 
   // Load tables for dine-in outlets
   useEffect(() => {
@@ -244,11 +239,6 @@ export function OrderScreen({
     item: PosMenuItem,
     selection: { variantId: string; addonIds: string[]; notes?: string },
   ) => {
-    if (connection === 'offline') {
-      setActionError('You are offline — new orders are blocked until connection returns.');
-      return;
-    }
-
     const variant = item.variants.find((v) => v.id === selection.variantId) ?? item.variants[0];
     if (!variant) return;
 
@@ -354,7 +344,7 @@ export function OrderScreen({
   };
 
   const handleItemTap = (item: PosMenuItem) => {
-    if (!item.isAvailable || inFlight || connection === 'offline') return;
+    if (!item.isAvailable || inFlight) return;
     if (item.variants.length === 1 && item.addonGroupIds.length === 0) {
       void executeAddItem(item, { variantId: item.variants[0].id, addonIds: [] });
       return;
@@ -378,7 +368,7 @@ export function OrderScreen({
     approvalId?: string,
     reason?: string,
   ) => {
-    if (!order || inFlight || connection === 'offline') return;
+    if (!order || inFlight) return;
     const nextQty = cartItem.qty + delta;
     if (nextQty < 1) {
       await handleVoidItem(cartItem, approvalId, reason);
@@ -444,8 +434,12 @@ export function OrderScreen({
     approvalId?: string,
     reason = 'Removed from cart',
   ) => {
-    if (!order || inFlight || connection === 'offline') return;
+    if (!order || inFlight) return;
     const sentQty = cartItem.sentQty ?? 0;
+    if (sentQty > 0 && connection === 'offline') {
+      setActionError('Voiding sent items requires manager approval (Needs internet).');
+      return;
+    }
     if (sentQty > 0 && !approvalId) {
       setApprovalTarget({
         itemId: cartItem.id,
@@ -490,7 +484,7 @@ export function OrderScreen({
   };
 
   const handleSaveNotes = async (cartItem: OrderItemSummary) => {
-    if (!order || inFlight || connection === 'offline') return;
+    if (!order || inFlight) return;
     setInFlight(true);
     setActionError(null);
     try {
@@ -584,6 +578,8 @@ export function OrderScreen({
                     setOrderType(type);
                     if (type === 'DINE_IN' && channelCode === 'ONLINE') {
                       onChannelChange('DINE_IN');
+                    } else if (type === 'TAKEAWAY' && channelCode !== 'TAKEAWAY') {
+                      onChannelChange('TAKEAWAY');
                     }
                   }}
                   className={`h-11 px-4 rounded-xl text-sm font-semibold disabled:opacity-60 cursor-pointer ${
@@ -652,9 +648,19 @@ export function OrderScreen({
                   aria-label="Platform Order Ref"
                   disabled={order !== null}
                   value={aggregatorOrderRef}
-                  onChange={(e) => setAggregatorOrderRef(e.target.value)}
-                  placeholder="Platform Order #"
-                  className="h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
+                  onChange={(e) => {
+                    setAggregatorOrderRef(e.target.value);
+                    if (actionError?.includes('platform order number')) {
+                      setActionError(null);
+                      setRetryAction(null);
+                    }
+                  }}
+                  placeholder="Platform Order # (required for Online)"
+                  className={`h-11 px-3 rounded-xl bg-slate-950 border text-sm text-white ${
+                    !aggregatorOrderRef.trim() && actionError?.includes('platform order number')
+                      ? 'border-rose-500 ring-2 ring-rose-500/40'
+                      : 'border-slate-700'
+                  }`}
                 />
               </>
             )}
@@ -734,7 +740,7 @@ export function OrderScreen({
                 <button
                   key={item.id}
                   type="button"
-                  disabled={!item.isAvailable || inFlight || connection === 'offline'}
+                  disabled={!item.isAvailable || inFlight}
                   onClick={() => handleItemTap(item)}
                   className={`min-h-24 rounded-xl border p-4 text-left flex flex-col justify-between transition-colors ${
                     item.isAvailable
@@ -935,7 +941,7 @@ export function OrderScreen({
                       <button
                         type="button"
                         aria-label={`Decrease ${ci.itemName}`}
-                        disabled={inFlight || !order || connection === 'offline'}
+                        disabled={inFlight || !order}
                         onClick={() => void handleQtyChange(ci, -1)}
                         className="w-10 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold disabled:opacity-40 cursor-pointer"
                       >
@@ -950,7 +956,7 @@ export function OrderScreen({
                       <button
                         type="button"
                         aria-label={`Increase ${ci.itemName}`}
-                        disabled={inFlight || !order || connection === 'offline'}
+                        disabled={inFlight || !order}
                         onClick={() => void handleQtyChange(ci, 1)}
                         className="w-10 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold disabled:opacity-40 cursor-pointer"
                       >
@@ -962,7 +968,7 @@ export function OrderScreen({
                       <button
                         type="button"
                         aria-label={`Edit notes ${ci.itemName}`}
-                        disabled={inFlight || !order || connection === 'offline'}
+                        disabled={inFlight || !order}
                         onClick={() => {
                           if (isSent) {
                             setVoidAndReaddItemId((prev) => (prev === ci.id ? null : ci.id));
@@ -977,7 +983,8 @@ export function OrderScreen({
                       </button>
                       <button
                         type="button"
-                        disabled={inFlight || !order || connection === 'offline'}
+                        disabled={inFlight || !order || (isSent && connection === 'offline')}
+                        title={isSent && connection === 'offline' ? 'Needs internet' : undefined}
                         onClick={() => void handleVoidItem(ci)}
                         className="h-10 px-3 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 text-xs font-semibold text-rose-300 disabled:opacity-40 cursor-pointer"
                       >
@@ -1040,7 +1047,7 @@ export function OrderScreen({
                 <button
                   type="button"
                   data-testid="send-kot-btn"
-                  disabled={inFlight || connection === 'offline' || unsentCount === 0}
+                  disabled={inFlight || unsentCount === 0}
                   onClick={() => {
                     void (async () => {
                       setInFlight(true);

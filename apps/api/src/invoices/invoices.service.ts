@@ -191,16 +191,24 @@ export class InvoicesService {
     return allocatedNo;
   }
 
-  formatInvoiceNumber(prefix: string, financialYear: string, sequenceNo: number): string {
+  formatInvoiceNumber(
+    prefix: string,
+    financialYear: string,
+    sequenceNo: number,
+    deviceCode?: string,
+  ): string {
     const cleanPrefix = prefix.trim().toUpperCase();
-    if (!cleanPrefix || cleanPrefix.length > 3) {
+    const cleanDevice = deviceCode ? deviceCode.trim().toUpperCase() : '';
+    const combinedPrefix = `${cleanPrefix}${cleanDevice}`;
+    const maxLen = cleanDevice ? 4 : 3;
+    if (!combinedPrefix || combinedPrefix.length > maxLen) {
       throw new BadRequestException(
-        'Outlet invoicePrefix must be 1 to 3 characters so invoice numbers fit in 16 characters',
+        'Outlet invoicePrefix must be 1 to 2 characters so device invoice numbers fit in 16 characters',
       );
     }
     const shortFy = toShortFinancialYear(financialYear);
-    const padded = String(sequenceNo).padStart(6, '0');
-    const invoiceNumber = `${cleanPrefix}/${shortFy}/${padded}`;
+    const padded = String(sequenceNo).padStart(cleanDevice ? 5 : 6, '0');
+    const invoiceNumber = `${combinedPrefix}/${shortFy}/${padded}`;
     if (invoiceNumber.length > 16) {
       throw new BadRequestException(
         `Generated invoice number "${invoiceNumber}" exceeds 16 characters`,
@@ -704,9 +712,9 @@ export class InvoicesService {
         ? (settings as Record<string, unknown>)
         : {};
     if (typeof obj.invoicePrefix === 'string' && obj.invoicePrefix.trim().length > 0) {
-      return obj.invoicePrefix.trim().toUpperCase();
+      return obj.invoicePrefix.trim().toUpperCase().slice(0, 2);
     }
-    return outletCode.slice(0, 3).toUpperCase();
+    return outletCode.slice(0, 2).toUpperCase();
   }
 
   private extractDiscountInput(raw: Prisma.JsonValue): BillDiscountInput | undefined {

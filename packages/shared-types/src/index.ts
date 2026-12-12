@@ -83,6 +83,8 @@ export interface PinLoginRequest {
   outletCode: string;
   username: string;
   pin: string;
+  deviceId?: string;
+  deviceCredential?: string;
 }
 
 export interface PinLoginResponse {
@@ -94,7 +96,53 @@ export interface PinLoginResponse {
     tenantId: string;
     role: string;
     outletId: string;
+    deviceId?: string | null;
   };
+}
+
+export interface PosDeviceRegistration {
+  id: string;
+  outletId: string;
+  name: string;
+  deviceCode: string;
+  invoiceSeries: string;
+  deviceCredential: string;
+}
+
+export type SyncCommandType =
+  | 'CREATE_ORDER'
+  | 'ADD_ITEMS'
+  | 'UPDATE_ITEM'
+  | 'VOID_UNSENT_ITEM'
+  | 'SEND_KOT'
+  | 'APPLY_DISCOUNT'
+  | 'ISSUE_INVOICE'
+  | 'ADD_PAYMENT'
+  | 'CLOSE_ORDER';
+
+export interface SyncCommandPayloadItem {
+  clientId: string;
+  type: SyncCommandType;
+  createdAt: string;
+  menuVersion: number;
+  payload: Record<string, unknown>;
+}
+
+export interface SyncCommandResultItem {
+  clientId: string;
+  type: string;
+  status: 'APPLIED' | 'ALREADY_APPLIED' | 'REJECTED' | 'FLAGGED';
+  reason?: string;
+  orderId?: string;
+  invoiceId?: string;
+  invoiceNumber?: string;
+  reviewId?: string;
+}
+
+export interface SyncBatchResponse {
+  deviceId: string;
+  receivedAt: string;
+  results: SyncCommandResultItem[];
 }
 
 export interface MeResponse {

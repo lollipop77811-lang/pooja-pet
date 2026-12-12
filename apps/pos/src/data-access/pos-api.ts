@@ -18,6 +18,7 @@ import type {
   OpenDaySessionRequest,
   PinLoginRequest,
   PinLoginResponse,
+  PosDeviceRegistration,
   PosMenuResponse,
   PosOrderSummary,
   PrintDayCloseResponse,
@@ -26,19 +27,107 @@ import type {
   SendKotRequest,
   SendKotResponse,
   SettleOrderRequest,
+  SyncBatchResponse,
+  SyncCommandPayloadItem,
   TableStatusItem,
   UpdateOrderItemRequest,
   UpdateOrderRequest,
   UpdateServiceChargeRequest,
   VoidOrderItemRequest,
 } from '@restaurant-saas/shared-types';
-import { apiFetch, setAccessToken } from './http.ts';
+import { ApiError, apiFetch, getConnectionState, setAccessToken } from './http.ts';
 import { readCachedMenu, writeCachedMenu } from './menu-cache.ts';
+import {
+  enqueueOfflineCommand,
+  ensureDeviceConfig,
+  getDeviceConfig,
+} from '../offline/command-queue.ts';
+import { clearAllOfflinePinVerifiers } from '../offline/offline-auth.ts';
+import {
+  printOfflineKotsThroughBridge,
+  saveCachedPrintingMetadata,
+  type CachedOutletPrinter,
+  type CachedStationRoute,
+} from '../offline/desktop-print.ts';
+import {
+  idbGet,
+  idbGetAll,
+  idbPut,
+  OFFLINE_STORES,
+  replaceOpenOrders,
+  replaceTables,
+} from '../offline/offline-db.ts';
+import type { LocalOutletSettings } from '../offline/order-engine.ts';
+
+interface OfflineRuntimeContext {
+  outletId: string;
+  outletCode: string;
+  menu: PosMenuResponse | null;
+  settings?: LocalOutletSettings | null;
+}
+
+let runtimeCtx: OfflineRuntimeContext | null = null;
+
+export function setOfflineRuntimeContext(ctx: OfflineRuntimeContext | null): void {
+  runtimeCtx = ctx;
+}
+
+export function getOfflineRuntimeContext(): OfflineRuntimeContext | null {
+  return runtimeCtx;
+}
+
+function isNetworkOfflineError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 0;
+}
+
+export async function pairPosDevice(payload: {
+  code: string;
+  name: string;
+  deviceCode?: string;
+  outletCode: string;
+}): Promise<PosDeviceRegistration> {
+  const res = await apiFetch<PosDeviceRegistration>('/pos-devices/pair', {
+    method: 'POST',
+    body: JSON.stringify({
+      code: payload.code,
+      name: payload.name,
+      ...(payload.deviceCode ? { deviceCode: payload.deviceCode } : {}),
+    }),
+  });
+  await ensureDeviceConfig({
+    outletId: res.outletId,
+    outletCode: payload.outletCode,
+    deviceId: res.id,
+    deviceCode: res.deviceCode,
+    invoiceSeries: res.invoiceSeries,
+    deviceCredential: res.deviceCredential,
+  });
+  return res;
+}
+
+export async function syncBatch(body: {
+  deviceId: string;
+  commands: SyncCommandPayloadItem[];
+}): Promise<SyncBatchResponse> {
+  return apiFetch<SyncBatchResponse>('/sync/batch', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
 
 export async function pinLogin(payload: PinLoginRequest): Promise<PinLoginResponse> {
+  const device = await getDeviceConfig();
+  const withDevice: PinLoginRequest =
+    device && device.deviceId && !device.deviceId.startsWith('local-') && device.deviceCredential
+      ? {
+          ...payload,
+          deviceId: device.deviceId,
+          deviceCredential: device.deviceCredential,
+        }
+      : payload;
   const res = await apiFetch<PinLoginResponse>('/auth/pin-login', {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body: JSON.stringify(withDevice),
   });
   setAccessToken(res.accessToken);
   return res;
@@ -92,33 +181,144 @@ export async function fetchMenuVersion(outletId: string): Promise<MenuVersionRes
 }
 
 export async function fetchTablesStatus(outletId: string): Promise<TableStatusItem[]> {
-  return apiFetch<TableStatusItem[]>(`/outlets/${outletId}/tables/status`);
+  if (getConnectionState() === 'offline') {
+    return idbGetAll<TableStatusItem>(OFFLINE_STORES.TABLES);
+  }
+  try {
+    const tables = await apiFetch<TableStatusItem[]>(`/outlets/${outletId}/tables/status`);
+    await replaceTables(tables);
+    return tables;
+  } catch (err) {
+    if (isNetworkOfflineError(err)) {
+      return idbGetAll<TableStatusItem>(OFFLINE_STORES.TABLES);
+    }
+    throw err;
+  }
 }
 
 export async function fetchOrders(outletId: string): Promise<PosOrderSummary[]> {
-  const params = new URLSearchParams({ outletId });
-  return apiFetch<PosOrderSummary[]>(`/orders?${params.toString()}`);
+  if (getConnectionState() === 'offline') {
+    return idbGetAll<PosOrderSummary>(OFFLINE_STORES.OPEN_ORDERS);
+  }
+  try {
+    const orders = await apiFetch<PosOrderSummary[]>(
+      `/orders?${new URLSearchParams({ outletId }).toString()}`,
+    );
+    await replaceOpenOrders(orders);
+    return orders;
+  } catch (err) {
+    if (isNetworkOfflineError(err)) {
+      return idbGetAll<PosOrderSummary>(OFFLINE_STORES.OPEN_ORDERS);
+    }
+    throw err;
+  }
 }
 
 export async function fetchOrder(orderId: string): Promise<PosOrderSummary> {
-  return apiFetch<PosOrderSummary>(`/orders/${orderId}`);
+  if (getConnectionState() === 'offline') {
+    const local = await idbGet<PosOrderSummary>(OFFLINE_STORES.OPEN_ORDERS, orderId);
+    if (!local) throw new ApiError(404, 'Order not found offline');
+    return local;
+  }
+  try {
+    const order = await apiFetch<PosOrderSummary>(`/orders/${orderId}`);
+    await idbPut(OFFLINE_STORES.OPEN_ORDERS, order);
+    return order;
+  } catch (err) {
+    if (isNetworkOfflineError(err)) {
+      const local = await idbGet<PosOrderSummary>(OFFLINE_STORES.OPEN_ORDERS, orderId);
+      if (local) return local;
+    }
+    throw err;
+  }
+}
+
+async function runOrderCommandOffline(
+  type: SyncCommandPayloadItem['type'],
+  clientId: string | undefined,
+  payload: Record<string, unknown>,
+) {
+  if (!runtimeCtx || !runtimeCtx.menu) {
+    throw new ApiError(0, 'Device is offline and no cached menu snapshot is loaded');
+  }
+  return enqueueOfflineCommand({
+    clientId,
+    type,
+    payload,
+    menu: runtimeCtx.menu,
+    settings: runtimeCtx.settings,
+    outletId: runtimeCtx.outletId,
+    outletCode: runtimeCtx.outletCode,
+  });
 }
 
 export async function createOrder(payload: CreateOrderRequest): Promise<PosOrderSummary> {
-  return apiFetch<PosOrderSummary>('/orders', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  if (getConnectionState() === 'offline') {
+    const res = await runOrderCommandOffline('CREATE_ORDER', payload.clientId, {
+      orderType: payload.orderType,
+      channelCode: payload.channelCode,
+      tableId: payload.tableId,
+      guests: payload.guests,
+      customerName: payload.customerName,
+      customerPhone: payload.customerPhone,
+      notes: payload.notes,
+      items: payload.items,
+    });
+    return res.order!;
+  }
+  try {
+    const order = await apiFetch<PosOrderSummary>('/orders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    await idbPut(OFFLINE_STORES.OPEN_ORDERS, order);
+    return order;
+  } catch (err) {
+    if (isNetworkOfflineError(err)) {
+      const res = await runOrderCommandOffline('CREATE_ORDER', payload.clientId, {
+        orderType: payload.orderType,
+        channelCode: payload.channelCode,
+        tableId: payload.tableId,
+        guests: payload.guests,
+        customerName: payload.customerName,
+        customerPhone: payload.customerPhone,
+        notes: payload.notes,
+        items: payload.items,
+      });
+      return res.order!;
+    }
+    throw err;
+  }
 }
 
 export async function addOrderItems(
   orderId: string,
   payload: AddOrderItemsRequest,
 ): Promise<PosOrderSummary> {
-  return apiFetch<PosOrderSummary>(`/orders/${orderId}/items`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  if (getConnectionState() === 'offline') {
+    const res = await runOrderCommandOffline('ADD_ITEMS', undefined, {
+      orderId,
+      items: payload.items,
+    });
+    return res.order!;
+  }
+  try {
+    const order = await apiFetch<PosOrderSummary>(`/orders/${orderId}/items`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    await idbPut(OFFLINE_STORES.OPEN_ORDERS, order);
+    return order;
+  } catch (err) {
+    if (isNetworkOfflineError(err)) {
+      const res = await runOrderCommandOffline('ADD_ITEMS', undefined, {
+        orderId,
+        items: payload.items,
+      });
+      return res.order!;
+    }
+    throw err;
+  }
 }
 
 export async function updateOrderItem(
@@ -126,10 +326,34 @@ export async function updateOrderItem(
   itemId: string,
   payload: UpdateOrderItemRequest,
 ): Promise<PosOrderSummary> {
-  return apiFetch<PosOrderSummary>(`/orders/${orderId}/items/${itemId}`, {
-    method: 'PATCH',
-    body: JSON.stringify(payload),
-  });
+  if (getConnectionState() === 'offline') {
+    const res = await runOrderCommandOffline('UPDATE_ITEM', undefined, {
+      orderId,
+      itemId,
+      qty: payload.qty,
+      notes: payload.notes,
+    });
+    return res.order!;
+  }
+  try {
+    const order = await apiFetch<PosOrderSummary>(`/orders/${orderId}/items/${itemId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    await idbPut(OFFLINE_STORES.OPEN_ORDERS, order);
+    return order;
+  } catch (err) {
+    if (isNetworkOfflineError(err)) {
+      const res = await runOrderCommandOffline('UPDATE_ITEM', undefined, {
+        orderId,
+        itemId,
+        qty: payload.qty,
+        notes: payload.notes,
+      });
+      return res.order!;
+    }
+    throw err;
+  }
 }
 
 export async function voidOrderItem(
@@ -137,10 +361,32 @@ export async function voidOrderItem(
   itemId: string,
   payload: VoidOrderItemRequest,
 ): Promise<PosOrderSummary> {
-  return apiFetch<PosOrderSummary>(`/orders/${orderId}/items/${itemId}/void`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  if (getConnectionState() === 'offline') {
+    const res = await runOrderCommandOffline('VOID_UNSENT_ITEM', undefined, {
+      orderId,
+      itemId,
+      reason: payload.reason,
+    });
+    return res.order!;
+  }
+  try {
+    const order = await apiFetch<PosOrderSummary>(`/orders/${orderId}/items/${itemId}/void`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    await idbPut(OFFLINE_STORES.OPEN_ORDERS, order);
+    return order;
+  } catch (err) {
+    if (isNetworkOfflineError(err)) {
+      const res = await runOrderCommandOffline('VOID_UNSENT_ITEM', undefined, {
+        orderId,
+        itemId,
+        reason: payload.reason,
+      });
+      return res.order!;
+    }
+    throw err;
+  }
 }
 
 export async function updateOrder(
@@ -197,10 +443,33 @@ export async function applyDiscount(
   orderId: string,
   payload: ApplyDiscountRequest,
 ): Promise<PosOrderSummary> {
-  return apiFetch<PosOrderSummary>(`/orders/${orderId}/discount`, {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  });
+  const firstLine = payload.lineDiscounts?.[0];
+  const offlinePayload = {
+    orderId,
+    discountType:
+      firstLine?.discount?.type ?? payload.orderDiscount?.type ?? 'PERCENT',
+    value: firstLine?.discount?.value ?? payload.orderDiscount?.value ?? 0,
+    itemId: firstLine?.itemId,
+    reason: payload.reason,
+  };
+  if (getConnectionState() === 'offline') {
+    const res = await runOrderCommandOffline('APPLY_DISCOUNT', undefined, offlinePayload);
+    return res.order!;
+  }
+  try {
+    const order = await apiFetch<PosOrderSummary>(`/orders/${orderId}/discount`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    await idbPut(OFFLINE_STORES.OPEN_ORDERS, order);
+    return order;
+  } catch (err) {
+    if (isNetworkOfflineError(err)) {
+      const res = await runOrderCommandOffline('APPLY_DISCOUNT', undefined, offlinePayload);
+      return res.order!;
+    }
+    throw err;
+  }
 }
 
 export async function updateServiceCharge(
@@ -217,20 +486,76 @@ export async function billOrder(
   orderId: string,
   version: number,
 ): Promise<InvoiceSummary> {
-  return apiFetch<InvoiceSummary>(`/orders/${orderId}/bill`, {
-    method: 'POST',
-    body: JSON.stringify({ version }),
-  });
+  if (getConnectionState() === 'offline') {
+    const res = await runOrderCommandOffline('ISSUE_INVOICE', undefined, {
+      orderId,
+      version,
+    });
+    return res.invoice!;
+  }
+  try {
+    const inv = await apiFetch<InvoiceSummary>(`/orders/${orderId}/bill`, {
+      method: 'POST',
+      body: JSON.stringify({ version }),
+    });
+    await idbPut(OFFLINE_STORES.ISSUED_BILLS, inv);
+    return inv;
+  } catch (err) {
+    if (isNetworkOfflineError(err)) {
+      const res = await runOrderCommandOffline('ISSUE_INVOICE', undefined, {
+        orderId,
+        version,
+      });
+      return res.invoice!;
+    }
+    throw err;
+  }
 }
 
 export async function settleOrder(
   orderId: string,
   payload: SettleOrderRequest,
 ): Promise<PosOrderSummary> {
-  return apiFetch<PosOrderSummary>(`/orders/${orderId}/settle`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  if (getConnectionState() === 'offline') {
+    let lastOrder: PosOrderSummary | undefined;
+    for (const p of payload.payments) {
+      const payRes = await runOrderCommandOffline('ADD_PAYMENT', p.clientId, {
+        orderId,
+        method: p.method,
+        amountPaise: p.amountPaise,
+        tenderedPaise: p.tenderedPaise,
+        reference: p.reference,
+      });
+      lastOrder = payRes.order;
+    }
+    const closeRes = await runOrderCommandOffline('CLOSE_ORDER', undefined, { orderId });
+    return closeRes.order ?? lastOrder!;
+  }
+  try {
+    const order = await apiFetch<PosOrderSummary>(`/orders/${orderId}/settle`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    await idbPut(OFFLINE_STORES.OPEN_ORDERS, order);
+    return order;
+  } catch (err) {
+    if (isNetworkOfflineError(err)) {
+      let lastOrder: PosOrderSummary | undefined;
+      for (const p of payload.payments) {
+        const payRes = await runOrderCommandOffline('ADD_PAYMENT', p.clientId, {
+          orderId,
+          method: p.method,
+          amountPaise: p.amountPaise,
+          tenderedPaise: p.tenderedPaise,
+          reference: p.reference,
+        });
+        lastOrder = payRes.order;
+      }
+      const closeRes = await runOrderCommandOffline('CLOSE_ORDER', undefined, { orderId });
+      return closeRes.order ?? lastOrder!;
+    }
+    throw err;
+  }
 }
 
 export async function printInvoice(
@@ -262,14 +587,65 @@ export async function fetchKots(params: {
   return apiFetch<KotFeedItem[]>(`/kots?${qs.toString()}`);
 }
 
+export async function refreshPrintingMetadata(outletId: string): Promise<void> {
+  if (getConnectionState() === 'offline') return;
+  try {
+    const [printers, stations, routesRes] = await Promise.all([
+      apiFetch<CachedOutletPrinter[]>(`/outlets/${outletId}/printers`),
+      apiFetch<KitchenStationSummary[]>(`/outlets/${outletId}/stations`),
+      apiFetch<CachedStationRoute[] | { routes?: CachedStationRoute[] }>(
+        `/outlets/${outletId}/station-routes`,
+      ),
+    ]);
+    const routes = Array.isArray(routesRes) ? routesRes : (routesRes?.routes ?? []);
+    await saveCachedPrintingMetadata(outletId, { printers, stations, routes });
+  } catch {
+    // Ignore transient errors when offline or unconfigured
+  }
+}
+
 export async function sendOrderKot(
   orderId: string,
   payload: SendKotRequest,
 ): Promise<SendKotResponse> {
-  return apiFetch<SendKotResponse>(`/orders/${orderId}/send-kot`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  if (getConnectionState() === 'offline') {
+    const res = await runOrderCommandOffline('SEND_KOT', payload.clientId, {
+      orderId,
+      version: payload.version,
+    });
+    if (res.order && res.kotItems && res.kotItems.length > 0 && runtimeCtx) {
+      await printOfflineKotsThroughBridge({
+        order: res.order,
+        kotItems: res.kotItems,
+        outletId: runtimeCtx.outletId,
+        menu: runtimeCtx.menu,
+      }).catch(() => 0);
+    }
+    return { kots: [] };
+  }
+  try {
+    return await apiFetch<SendKotResponse>(`/orders/${orderId}/send-kot`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    if (isNetworkOfflineError(err)) {
+      const res = await runOrderCommandOffline('SEND_KOT', payload.clientId, {
+        orderId,
+        version: payload.version,
+      });
+      if (res.order && res.kotItems && res.kotItems.length > 0 && runtimeCtx) {
+        await printOfflineKotsThroughBridge({
+          order: res.order,
+          kotItems: res.kotItems,
+          outletId: runtimeCtx.outletId,
+          menu: runtimeCtx.menu,
+        }).catch(() => 0);
+      }
+      return { kots: [] };
+    }
+    throw err;
+  }
 }
 
 export async function updateKotStatus(
@@ -357,10 +733,12 @@ export async function closeDaySession(
   sessionId: string,
   payload: CloseDaySessionRequest,
 ): Promise<DaySessionSummary> {
-  return apiFetch<DaySessionSummary>(`/day-sessions/${sessionId}/close`, {
+  const closed = await apiFetch<DaySessionSummary>(`/day-sessions/${sessionId}/close`, {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+  await clearAllOfflinePinVerifiers();
+  return closed;
 }
 
 export async function reopenDaySession(

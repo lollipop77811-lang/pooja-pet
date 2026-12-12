@@ -22,12 +22,17 @@ import { MeModule } from './me/me.module.js';
 import { MenuModule } from './menu/menu.module.js';
 import { MenuSetupModule } from './menu-setup/menu-setup.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
+import { ObservabilityModule } from './observability/observability.module.js';
+import { StructuredLoggerInterceptor } from './observability/structured-logger.interceptor.js';
+import { OfflineSyncModule } from './offline-sync/offline-sync.module.js';
 import { OnboardingModule } from './onboarding/onboarding.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { OutletsModule } from './outlets/outlets.module.js';
 import { PayrollModule } from './payroll/payroll.module.js';
+import { PilotModule } from './pilot/pilot.module.js';
 import { PrintingModule } from './printing/printing.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { PrivacyModule } from './privacy/privacy.module.js';
 import { RealtimeModule } from './realtime/realtime.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { ReportsModule } from './reports/reports.module.js';
@@ -57,11 +62,15 @@ import { UploadsModule } from './uploads/uploads.module.js';
     MenuModule,
     MenuSetupModule,
     MessagingModule,
+    ObservabilityModule,
+    OfflineSyncModule,
     OnboardingModule,
     OrdersModule,
     OutletsModule,
     PayrollModule,
+    PilotModule,
     PrintingModule,
+    PrivacyModule,
     ReportsModule,
     StaffModule,
     SubscriptionsModule,
@@ -72,6 +81,10 @@ import { UploadsModule } from './uploads/uploads.module.js';
   controllers: [AppController],
   providers: [
     AppService,
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: StructuredLoggerInterceptor,
+    },
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,

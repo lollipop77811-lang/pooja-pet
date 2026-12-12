@@ -1,0 +1,45 @@
+name: Rollback Production (One-Click)
+
+on:
+  workflow_dispatch:
+    inputs:
+      previous_tag:
+        description: 'Previous git release tag (e.g. v1.4.2) to roll back to'
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      AWS_REGION: ap-south-1
+      ENV_PREFIX: pooja-pos-production
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_PROD_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Roll back ECS services to previous immutable tag
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          TAG: ${{ inputs.previous_tag }}
+        run: |
+          for svc in api dashboard admin web; do
+            TASK_DEF=$(aws ecs describe-task-definition --task-definition "$ENV_PREFIX-$svc" --query 'taskDefinition')
+            NEW_DEF=$(echo "$TASK_DEF" | jq --arg IMG "$REGISTRY/$ENV_PREFIX/$svc:$TAG" 'del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy) | .containerDefinitions[0].image = $IMG')
+            REV_ARN=$(aws ecs register-task-definition --cli-input-json "$NEW_DEF" --query 'taskDefinition.taskDefinitionArn' --output text)
+            aws ecs update-service --cluster "$ENV_PREFIX-cluster" --service "$ENV_PREFIX-$svc" --task-definition "$REV_ARN" >/dev/null
+          done
+          aws ecs wait services-stable --cluster "$ENV_PREFIX-cluster" --services "$ENV_PREFIX-api" "$ENV_PREFIX-dashboard" "$ENV_PREFIX-admin" "$ENV_PREFIX-web"
+          echo "Rolled back production services to $TAG (DB remains compatible per Rule 65)."

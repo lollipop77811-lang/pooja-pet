@@ -18,6 +18,7 @@ import {
   parseThresholds,
 } from '../attendance/attendance.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { sanitizeSpreadsheetCell } from '../reports/report-export.util.js';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { renderReportHtmlToPdf } from '../reports/report-export.util.js';
@@ -935,7 +936,9 @@ export class PayrollService {
       const workbook = new ExcelJS.Workbook();
       const ws = workbook.addWorksheet(`Salary ${sheet.month}`);
       ws.addRow([
-        `${tenant.name} - Salary Sheet (${sheet.month}) - ${sheet.outlet?.name ?? 'All Outlets'}`,
+        sanitizeSpreadsheetCell(
+          `${tenant.name} - Salary Sheet (${sheet.month}) - ${sheet.outlet?.name ?? 'All Outlets'}`,
+        ),
       ]);
       ws.addRow([]);
       ws.addRow([
@@ -953,8 +956,8 @@ export class PayrollService {
 
       for (const line of sheet.lines) {
         ws.addRow([
-          line.user.name,
-          line.user.role.name,
+          sanitizeSpreadsheetCell(line.user.name),
+          sanitizeSpreadsheetCell(line.user.role.name),
           Number((line.payableHalfDays / 2).toFixed(1)),
           Number((line.grossPaise / 100).toFixed(2)),
           Number((line.overtimePaise / 100).toFixed(2)),

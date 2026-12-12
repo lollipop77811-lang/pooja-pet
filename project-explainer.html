@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pooja POS — Stage 1 Architecture &amp; Project Explainer</title>
+  <title>Pooja POS — Complete Platform Explainer (Phase 1)</title>
   <style>
     :root {
       --bg: #0b1020;
@@ -22,16 +22,8 @@
       --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    html {
-      scroll-behavior: smooth;
-    }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
     body {
       font-family: var(--sans);
       background: radial-gradient(circle at 15% 10%, #172554 0%, var(--bg) 42%), var(--bg);
@@ -40,18 +32,17 @@
       overflow-x: hidden;
     }
 
-    /* Floating top nav */
     .topbar {
       position: sticky;
       top: 0;
       z-index: 50;
       backdrop-filter: blur(12px);
-      background: rgba(11, 16, 32, 0.82);
+      background: rgba(11, 16, 32, 0.86);
       border-bottom: 1px solid var(--border);
     }
 
     .topbar-inner {
-      max-width: 1160px;
+      max-width: 1180px;
       margin: 0 auto;
       padding: 12px 20px;
       display: flex;
@@ -79,12 +70,7 @@
       animation: pulse 2s infinite;
     }
 
-    .nav-links {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
+    .nav-links { display: flex; gap: 6px; flex-wrap: wrap; }
     .nav-links a {
       color: var(--muted);
       text-decoration: none;
@@ -93,14 +79,10 @@
       border-radius: 8px;
       transition: all 0.2s ease;
     }
-
-    .nav-links a:hover {
-      color: var(--text);
-      background: rgba(255, 255, 255, 0.06);
-    }
+    .nav-links a:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
 
     .container {
-      max-width: 1160px;
+      max-width: 1180px;
       margin: 0 auto;
       padding: 36px 20px 80px;
       display: flex;
@@ -108,32 +90,21 @@
       gap: 64px;
     }
 
-    /* Reveal animation */
     .reveal {
       opacity: 0;
-      transform: translateY(22px);
-      transition: opacity 0.6s ease, transform 0.6s ease;
+      transform: translateY(18px);
+      transition: opacity 0.55s ease, transform 0.55s ease;
     }
+    .reveal.visible { opacity: 1; transform: translateY(0); }
 
-    .reveal.visible {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    /* Hero */
     .hero {
-      padding: 28px 0 8px;
+      padding: 20px 0 8px;
       display: grid;
-      grid-template-columns: 1.2fr 0.8fr;
+      grid-template-columns: 1.25fr 0.75fr;
       gap: 28px;
       align-items: center;
     }
-
-    @media (max-width: 860px) {
-      .hero {
-        grid-template-columns: 1fr;
-      }
-    }
+    @media (max-width: 880px) { .hero { grid-template-columns: 1fr; } }
 
     .pill {
       display: inline-flex;
@@ -155,216 +126,73 @@
       letter-spacing: -0.02em;
       margin-bottom: 14px;
     }
-
-    .gradient-text {
-      background: linear-gradient(90deg, #38bdf8, #818cf8, #34d399);
-      background-size: 200% auto;
+    h1 span {
+      background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--green));
       -webkit-background-clip: text;
-      color: transparent;
-      animation: shimmer 6s linear infinite;
+      -webkit-text-fill-color: transparent;
     }
+    .lead { color: var(--muted); font-size: 16px; max-width: 62ch; }
 
-    .lead {
-      color: var(--muted);
-      font-size: 16px;
-      max-width: 60ch;
-      margin-bottom: 20px;
-    }
-
-    .stats-row {
-      display: flex;
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
       gap: 12px;
-      flex-wrap: wrap;
     }
-
     .stat-box {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px 16px;
-      min-width: 118px;
+      border-radius: 14px;
+      padding: 16px;
     }
+    .stat-num { font-size: 26px; font-weight: 800; color: var(--text); letter-spacing: -0.02em; }
+    .stat-label { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
-    .stat-num {
-      font-size: 22px;
-      font-weight: 700;
-      color: var(--text);
-    }
-
-    .stat-label {
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .pitch-card {
-      background: linear-gradient(145deg, rgba(22, 31, 61, 0.96), rgba(18, 25, 51, 0.92));
-      border: 1px solid rgba(129, 140, 248, 0.32);
-      border-radius: 16px;
-      padding: 22px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
-    }
-
-    .pitch-card h3 {
-      font-size: 14px;
+    .section-head { margin-bottom: 20px; }
+    .section-tag {
+      font-family: var(--mono);
+      font-size: 11px;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--accent-2);
-      margin-bottom: 10px;
-    }
-
-    .pitch-card ol {
-      padding-left: 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      font-size: 14px;
-      color: #e2e8f0;
-    }
-
-    /* Section Header */
-    .sec-head {
-      margin-bottom: 20px;
-    }
-
-    .sec-tag {
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      letter-spacing: 0.1em;
       color: var(--accent);
       margin-bottom: 6px;
+      display: block;
     }
+    h2 { font-size: 26px; letter-spacing: -0.015em; margin-bottom: 6px; }
+    .section-desc { color: var(--muted); font-size: 15px; max-width: 72ch; }
 
-    .sec-head h2 {
-      font-size: 26px;
-      letter-spacing: -0.015em;
-      margin-bottom: 6px;
-    }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    @media (max-width: 900px) { .grid-3, .grid-2 { grid-template-columns: 1fr; } }
 
-    .sec-head p {
-      color: var(--muted);
-      font-size: 15px;
-      max-width: 72ch;
-    }
-
-    /* Cards & Grids */
     .card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 20px;
+      transition: transform 0.2s ease, border-color 0.2s ease;
     }
-
-    .grid-3 {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 16px;
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 16px;
-    }
-
-    @media (max-width: 820px) {
-      .grid-3, .grid-2 {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    /* Architecture SVG Diagram */
-    .arch-wrap {
-      display: grid;
-      grid-template-columns: 1.35fr 0.65fr;
-      gap: 18px;
-      align-items: stretch;
-    }
-
-    @media (max-width: 900px) {
-      .arch-wrap {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .svg-stage {
-      background: #0d1328;
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 12px;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .node-box {
-      cursor: pointer;
-      transition: transform 0.2s ease;
-    }
-
-    .node-box:hover rect {
-      stroke: #38bdf8;
-      stroke-width: 2;
-    }
-
-    .node-box.active rect {
-      stroke: #34d399;
-      stroke-width: 2.5;
-      filter: drop-shadow(0 0 10px rgba(52, 211, 153, 0.35));
-    }
-
-    .flow-line {
-      stroke-dasharray: 6 6;
-      animation: dashFlow 1.6s linear infinite;
-    }
-
-    .inspector-box {
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 12px;
-    }
+    .card:hover { transform: translateY(-2px); border-color: rgba(56, 189, 248, 0.35); }
+    .card h3 { font-size: 16px; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card p { font-size: 13.5px; color: var(--muted); }
 
     .badge {
-      display: inline-block;
       font-family: var(--mono);
       font-size: 11px;
-      padding: 3px 8px;
+      padding: 2px 8px;
       border-radius: 6px;
-      background: rgba(56, 189, 248, 0.14);
-      color: var(--accent);
-      border: 1px solid rgba(56, 189, 248, 0.25);
+      background: rgba(129, 140, 248, 0.16);
+      color: #c7d2fe;
+      border: 1px solid rgba(129, 140, 248, 0.3);
     }
+    .badge.green { background: rgba(52, 211, 153, 0.14); color: #a7f3d0; border-color: rgba(52, 211, 153, 0.35); }
+    .badge.amber { background: rgba(251, 191, 36, 0.14); color: #fde68a; border-color: rgba(251, 191, 36, 0.35); }
+    .badge.rose { background: rgba(251, 113, 133, 0.14); color: #fecdd3; border-color: rgba(251, 113, 133, 0.35); }
 
-    .badge.green {
-      background: rgba(52, 211, 153, 0.14);
-      color: var(--green);
-      border-color: rgba(52, 211, 153, 0.25);
-    }
-
-    .badge.amber {
-      background: rgba(251, 191, 36, 0.14);
-      color: var(--amber);
-      border-color: rgba(251, 191, 36, 0.25);
-    }
-
-    .badge.rose {
-      background: rgba(251, 113, 133, 0.14);
-      color: var(--rose);
-      border-color: rgba(251, 113, 133, 0.25);
-    }
-
-    /* Interactive Buttons */
-    .btn-row {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 16px;
-    }
-
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
     .tab-btn {
       background: var(--bg-soft);
-      color: var(--muted);
       border: 1px solid var(--border);
+      color: var(--muted);
       padding: 8px 14px;
       border-radius: 10px;
       font-size: 13px;
@@ -372,141 +200,51 @@
       cursor: pointer;
       transition: all 0.2s ease;
     }
-
-    .tab-btn:hover {
-      color: var(--text);
-      border-color: rgba(56, 189, 248, 0.45);
-    }
-
+    .tab-btn:hover { color: var(--text); border-color: rgba(148, 163, 184, 0.4); }
     .tab-btn.active {
-      background: rgba(56, 189, 248, 0.18);
-      color: #e0f2fe;
-      border-color: var(--accent);
-      box-shadow: 0 0 18px rgba(56, 189, 248, 0.18);
-    }
-
-    /* RLS Simulator */
-    .rls-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 18px;
-    }
-
-    @media (max-width: 820px) {
-      .rls-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .sql-box {
-      font-family: var(--mono);
-      font-size: 12.5px;
-      background: #0a0f22;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
-      color: #cbd5e1;
-      white-space: pre-wrap;
-      line-height: 1.55;
-    }
-
-    .db-rows {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .db-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--bg-soft);
-      font-size: 13px;
-      transition: all 0.35s ease;
-    }
-
-    .db-row.allowed {
-      border-color: rgba(52, 211, 153, 0.55);
-      background: rgba(52, 211, 153, 0.1);
-      transform: translateX(4px);
-    }
-
-    .db-row.blocked {
-      opacity: 0.28;
-      filter: grayscale(0.8);
-      border-style: dashed;
-    }
-
-    /* Auth Stepper */
-    .stepper {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 12px;
-    }
-
-    @media (max-width: 860px) {
-      .stepper {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .step-card {
-      background: var(--bg-soft);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
-      position: relative;
-      transition: all 0.35s ease;
-    }
-
-    .step-card.lit {
-      border-color: var(--accent);
-      background: rgba(56, 189, 248, 0.1);
-      transform: translateY(-3px);
-      box-shadow: 0 10px 25px rgba(56, 189, 248, 0.14);
-    }
-
-    .step-num {
-      width: 24px;
-      height: 24px;
-      border-radius: 999px;
-      background: rgba(56, 189, 248, 0.2);
+      background: rgba(56, 189, 248, 0.16);
       color: var(--accent);
-      font-size: 12px;
+      border-color: var(--accent);
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+    }
+
+    .flow-steps {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 960px) { .flow-steps { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 540px) { .flow-steps { grid-template-columns: 1fr; } }
+
+    .flow-step {
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .step-num {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
       font-weight: 700;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 8px;
+      margin-bottom: 4px;
     }
+    .flow-step h4 { font-size: 14px; margin-bottom: 4px; }
+    .flow-step p { font-size: 12.5px; color: var(--muted); }
 
-    .step-card h4 {
-      font-size: 14px;
-      margin-bottom: 6px;
-    }
-
-    .step-card p {
-      font-size: 13px;
-      color: var(--muted);
-    }
-
-    /* RBAC Matrix */
     .perm-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 8px;
       margin-top: 14px;
     }
-
-    @media (max-width: 780px) {
-      .perm-grid {
-        grid-template-columns: repeat(2, 1fr);
-      }
-    }
+    @media (max-width: 780px) { .perm-grid { grid-template-columns: repeat(2, 1fr); } }
 
     .perm-chip {
       font-family: var(--mono);
@@ -518,19 +256,9 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      transition: all 0.25s ease;
     }
-
-    .perm-chip.yes {
-      border-color: rgba(52, 211, 153, 0.45);
-      background: rgba(52, 211, 153, 0.11);
-      color: #d1fae5;
-    }
-
-    .perm-chip.no {
-      opacity: 0.35;
-      color: var(--muted);
-    }
+    .perm-chip.yes { border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.11); color: #d1fae5; }
+    .perm-chip.no { opacity: 0.35; color: var(--muted); }
 
     .sidebar-preview {
       margin-top: 16px;
@@ -542,31 +270,12 @@
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
     }
+    .nav-pill { font-size: 12px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); }
+    .nav-pill.shown { background: rgba(129, 140, 248, 0.2); border-color: var(--accent-2); color: #e0e7ff; }
+    .nav-pill.hidden { background: rgba(251, 113, 133, 0.1); border-color: rgba(251, 113, 133, 0.3); color: var(--rose); text-decoration: line-through; }
 
-    .nav-pill {
-      font-size: 12px;
-      padding: 5px 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      transition: all 0.25s ease;
-    }
-
-    .nav-pill.shown {
-      background: rgba(129, 140, 248, 0.2);
-      border-color: var(--accent-2);
-      color: #e0e7ff;
-    }
-
-    .nav-pill.hidden {
-      background: rgba(251, 113, 133, 0.1);
-      border-color: rgba(251, 113, 133, 0.3);
-      color: var(--rose);
-      text-decoration: line-through;
-    }
-
-    /* Wizard Progress Demo */
     .progress-track {
       height: 8px;
       background: #0d1328;
@@ -575,722 +284,440 @@
       margin: 12px 0 18px;
       border: 1px solid var(--border);
     }
-
     .progress-fill {
       height: 100%;
       background: linear-gradient(90deg, var(--accent), var(--green));
       transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    /* Audit Redaction */
-    .audit-compare {
-      display: grid;
-      grid-template-columns: 1fr auto 1fr;
-      gap: 14px;
-      align-items: center;
-    }
-
-    @media (max-width: 820px) {
-      .audit-compare {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .arrow-pulse {
-      font-size: 24px;
-      color: var(--green);
-      text-align: center;
-      animation: bounceX 1.4s ease-in-out infinite;
-    }
-
-    /* Schema pills */
-    .schema-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-    }
-
-    @media (max-width: 820px) {
-      .schema-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .table-card {
-      background: var(--bg-soft);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
-    }
-
-    .table-card h4 {
+    ul.clean { list-style: none; display: grid; gap: 8px; margin-top: 10px; }
+    ul.clean li { font-size: 13.5px; color: var(--muted); padding-left: 18px; position: relative; }
+    ul.clean li::before { content: "→"; position: absolute; left: 0; color: var(--accent); }
+    code {
       font-family: var(--mono);
-      font-size: 13px;
-      margin-bottom: 6px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
+      font-size: 12px;
+      background: rgba(15, 23, 42, 0.85);
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: #bae6fd;
     }
 
-    .table-card p {
-      font-size: 12.5px;
-      color: var(--muted);
-    }
-
-    /* FAQ / Script */
-    .qa-item {
-      border-bottom: 1px solid var(--border);
-      padding: 14px 0;
-    }
-
-    .qa-item:last-child {
-      border-bottom: none;
-    }
-
-    .qa-q {
-      font-weight: 600;
-      font-size: 15px;
-      margin-bottom: 6px;
-      color: #e2e8f0;
-    }
-
-    .qa-a {
-      font-size: 14px;
-      color: var(--muted);
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.5; transform: scale(1.25); }
-    }
-
-    @keyframes shimmer {
-      0% { background-position: 0% center; }
-      100% { background-position: 200% center; }
-    }
-
-    @keyframes dashFlow {
-      to { stroke-dashoffset: -24; }
-    }
-
-    @keyframes bounceX {
-      0%, 100% { transform: translateX(0); }
-      50% { transform: translateX(6px); }
-    }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(1.25); } }
   </style>
 </head>
 <body>
-
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
         <span class="brand-dot"></span>
-        <span>Pooja POS — Stage 1 Interactive Guide</span>
+        <span>Pooja POS — Phase 1 Platform Explainer</span>
       </div>
       <nav class="nav-links">
-        <a href="#architecture">Architecture</a>
-        <a href="#rls">Multi-Tenant RLS</a>
-        <a href="#auth">3 Auth Flows</a>
-        <a href="#rbac">Permissions</a>
-        <a href="#wizard">Onboarding</a>
-        <a href="#database">Database &amp; Audit</a>
-        <a href="#explain">How to Explain</a>
+        <a href="#apps">Apps &amp; Packages</a>
+        <a href="#stages">Stages 1–7</a>
+        <a href="#billing-flow">Order-to-Day-Close</a>
+        <a href="#offline">Offline &amp; Printing</a>
+        <a href="#rbac">Roles &amp; Security</a>
+        <a href="#onboarding">Signup to First Bill</a>
+        <a href="#ops">Ops, DPDP &amp; Launch</a>
       </nav>
     </div>
   </header>
 
   <main class="container">
-
     <!-- HERO -->
-    <section class="hero reveal">
+    <section class="hero reveal visible">
       <div>
-        <div class="pill">Stage 1 Foundation &bull; Production-Grade Multi-Tenant SaaS</div>
-        <h1>
-          One Shared Database.<br />
-          <span class="gradient-text">Zero Data Leaks. Three Apps.</span>
-        </h1>
+        <span class="pill">Complete Phase 1 Overview · Stages 1–7 Built</span>
+        <h1>Everything you need to run a <span>restaurant or cloud kitchen</span> in India.</h1>
         <p class="lead">
-          This platform is a multi-tenant Restaurant SaaS built for Indian cloud kitchens, dine-in restaurants, and hybrids.
-          Stage 1 builds the entire security, identity, onboarding, outlet, staff, and super-admin backbone before POS billing begins.
+          Pooja POS is a multi-tenant SaaS platform built for Indian restaurants, cloud kitchens, and hybrids.
+          One shared system handles GST billing, offline-resilient counter POS, kitchen display &amp; thermal printing,
+          recipe-based inventory, staff attendance &amp; payroll, Razorpay subscriptions, and DPDP privacy compliance.
         </p>
-        <div class="stats-row">
-          <div class="stat-box">
-            <div class="stat-num">3 Apps</div>
-            <div class="stat-label">API, Dashboard, Admin</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-num">12 Tables</div>
-            <div class="stat-label">Forced Postgres RLS</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-num">12 Perms</div>
-            <div class="stat-label">6 Default-Deny Roles</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-num">87 Tests</div>
-            <div class="stat-label">API + UI + Playwright</div>
-          </div>
+      </div>
+      <div class="hero-stats">
+        <div class="stat-box">
+          <div class="stat-num">6 Apps</div>
+          <div class="stat-label">API, Dashboard, POS PWA, Electron Desktop, Super Admin, Website</div>
         </div>
-      </div>
-
-      <div class="pitch-card">
-        <h3>Explain This Project in 3 Sentences</h3>
-        <ol>
-          <li>
-            <strong>What it is:</strong> A multi-tenant SaaS for Indian restaurants, cloud kitchens, and hybrids, split into a NestJS API, a Next.js owner/manager Dashboard, and a Super Admin console.
-          </li>
-          <li>
-            <strong>How data stays safe:</strong> All restaurants share one PostgreSQL database, isolated at the database engine level using <em>forced Row-Level Security</em> and three least-privilege DB roles.
-          </li>
-          <li>
-            <strong>How users work:</strong> Owners sign up passwordlessly via Phone OTP, finish a 4-step resumable setup wizard, manage outlets &amp; staff with strict RBAC, and issue 4–6 digit PINs for floor staff.
-          </li>
-        </ol>
-      </div>
-    </section>
-
-    <!-- 1. ARCHITECTURE MAP -->
-    <section id="architecture" class="reveal">
-      <div class="sec-head">
-        <div class="sec-tag">01 / System Map</div>
-        <h2>How the Pieces Talk to Each Other</h2>
-        <p>Click any box in the diagram to inspect its port, responsibility, and security boundary.</p>
-      </div>
-
-      <div class="arch-wrap">
-        <div class="svg-stage">
-          <svg viewBox="0 0 760 360" width="100%" height="auto" aria-label="System Architecture">
-            <defs>
-              <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
-              </marker>
-            </defs>
-
-            <!-- Animated flow lines -->
-            <line x1="210" y1="75" x2="315" y2="145" stroke="#38bdf8" stroke-width="2" class="flow-line" marker-end="url(#arrow)" />
-            <line x1="210" y1="265" x2="315" y2="195" stroke="#818cf8" stroke-width="2" class="flow-line" marker-end="url(#arrow)" />
-            <line x1="470" y1="145" x2="555" y2="95" stroke="#34d399" stroke-width="2" class="flow-line" marker-end="url(#arrow)" />
-            <line x1="470" y1="195" x2="555" y2="255" stroke="#fbbf24" stroke-width="2" class="flow-line" marker-end="url(#arrow)" />
-
-            <!-- Animated moving data packets -->
-            <circle r="4" fill="#38bdf8">
-              <animateMotion dur="2.4s" repeatCount="indefinite" path="M 210 75 L 315 145" />
-            </circle>
-            <circle r="4" fill="#818cf8">
-              <animateMotion dur="2.8s" repeatCount="indefinite" path="M 210 265 L 315 195" />
-            </circle>
-            <circle r="4" fill="#34d399">
-              <animateMotion dur="2.1s" repeatCount="indefinite" path="M 470 145 L 555 95" />
-            </circle>
-            <circle r="4" fill="#fbbf24">
-              <animateMotion dur="1.9s" repeatCount="indefinite" path="M 470 195 L 555 255" />
-            </circle>
-
-            <!-- Dashboard Node -->
-            <g class="node-box active" data-node="dashboard" transform="translate(20, 30)">
-              <rect width="190" height="90" rx="12" fill="#161f3d" stroke="#38bdf8" stroke-width="1.5" />
-              <text x="16" y="30" fill="#f1f5f9" font-size="14" font-weight="700">apps/dashboard</text>
-              <text x="16" y="50" fill="#94a3b8" font-size="12">Next.js 16 &bull; Port 3001</text>
-              <text x="16" y="72" fill="#38bdf8" font-size="11">httpOnly Cookies + proxy.ts</text>
-            </g>
-
-            <!-- Admin Node -->
-            <g class="node-box" data-node="admin" transform="translate(20, 220)">
-              <rect width="190" height="90" rx="12" fill="#161f3d" stroke="#818cf8" stroke-width="1.5" />
-              <text x="16" y="30" fill="#f1f5f9" font-size="14" font-weight="700">apps/admin</text>
-              <text x="16" y="50" fill="#94a3b8" font-size="12">Next.js 16 &bull; Port 3002</text>
-              <text x="16" y="72" fill="#818cf8" font-size="11">Cross-tenant Read Console</text>
-            </g>
-
-            <!-- API Node -->
-            <g class="node-box" data-node="api" transform="translate(315, 115)">
-              <rect width="160" height="115" rx="14" fill="#1b264a" stroke="#34d399" stroke-width="1.5" />
-              <text x="16" y="34" fill="#f1f5f9" font-size="15" font-weight="700">apps/api</text>
-              <text x="16" y="54" fill="#94a3b8" font-size="12">NestJS &bull; Port 3000</text>
-              <text x="16" y="78" fill="#34d399" font-size="11">JwtAuth + Permissions</text>
-              <text x="16" y="96" fill="#34d399" font-size="11">+ SuperAdminGuard</text>
-            </g>
-
-            <!-- Postgres Node -->
-            <g class="node-box" data-node="postgres" transform="translate(555, 35)">
-              <rect width="185" height="110" rx="12" fill="#161f3d" stroke="#34d399" stroke-width="1.5" />
-              <text x="16" y="30" fill="#f1f5f9" font-size="14" font-weight="700">PostgreSQL 17</text>
-              <text x="16" y="50" fill="#94a3b8" font-size="12">Port 5432 &bull; Prisma</text>
-              <text x="16" y="72" fill="#34d399" font-size="11">app / app_user / admin_reader</text>
-              <text x="16" y="90" fill="#94a3b8" font-size="11">Forced RLS on tenant tables</text>
-            </g>
-
-            <!-- Redis Node -->
-            <g class="node-box" data-node="redis" transform="translate(555, 205)">
-              <rect width="185" height="100" rx="12" fill="#161f3d" stroke="#fbbf24" stroke-width="1.5" />
-              <text x="16" y="30" fill="#f1f5f9" font-size="14" font-weight="700">Redis 7</text>
-              <text x="16" y="50" fill="#94a3b8" font-size="12">Port 6379 &bull; ioredis</text>
-              <text x="16" y="72" fill="#fbbf24" font-size="11">Rate Limits + PIN Lockouts</text>
-              <text x="16" y="90" fill="#94a3b8" font-size="11">+ Role Permission Cache</text>
-            </g>
-          </svg>
+        <div class="stat-box">
+          <div class="stat-num">4 Packages</div>
+          <div class="stat-label">Integer-paise pricing, ESC/POS receipt, print-core, shared-types</div>
         </div>
-
-        <div class="card inspector-box" id="node-inspector">
-          <div>
-            <span class="badge" id="insp-badge">apps/dashboard &bull; Port 3001</span>
-            <h3 id="insp-title" style="margin: 12px 0 8px; font-size: 19px;">Restaurant Owner &amp; Manager UI</h3>
-            <p id="insp-desc" style="color: var(--muted); font-size: 14px;">
-              Built with Next.js 16 + Tailwind + shadcn/ui. Browser JavaScript never touches JWTs or localStorage—server-side Route Handlers talk to NestJS and store tokens strictly in httpOnly, sameSite=lax cookies.
-            </p>
-          </div>
-          <div style="border-top: 1px solid var(--border); padding-top: 12px; font-size: 13px; color: #cbd5e1;" id="insp-bullets">
-            &bull; proxy.ts guards /app &amp; /onboarding + silently refreshes tokens<br />
-            &bull; Server pages call forbidden() (HTTP 403) if user lacks permission<br />
-            &bull; Sidebar dynamically hides links the user cannot access
-          </div>
+        <div class="stat-box">
+          <div class="stat-num">Offline-First</div>
+          <div class="stat-label">IndexedDB queue + per-device invoice series + auto sync</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num">Forced RLS</div>
+          <div class="stat-label">PostgreSQL Row-Level Security on every customer table</div>
         </div>
       </div>
     </section>
 
-    <!-- 2. RLS SIMULATOR -->
-    <section id="rls" class="reveal">
-      <div class="sec-head">
-        <div class="sec-tag">02 / Multi-Tenancy</div>
-        <h2>Interactive Row-Level Security (RLS) Simulator</h2>
-        <p>Every tenant query runs inside <code style="color: var(--accent);">withTenant(tenantId, fn)</code>. Switch context below to watch Postgres enforce isolation automatically.</p>
+    <!-- APPS & PACKAGES -->
+    <section id="apps" class="reveal">
+      <div class="section-head">
+        <span class="section-tag">01 · Monorepo Map</span>
+        <h2>All 6 Apps &amp; 4 Shared Packages</h2>
+        <p class="section-desc">Each surface has one clear job, sharing pricing and receipt logic so offline POS and online API match to the paisa.</p>
       </div>
 
-      <div class="card">
-        <div class="btn-row" id="rls-buttons">
-          <button class="tab-btn active" data-mode="tenantA">Query as Tenant A (app_user)</button>
-          <button class="tab-btn" data-mode="tenantB">Query as Tenant B (app_user)</button>
-          <button class="tab-btn" data-mode="none">No Tenant Set (app_user)</button>
-          <button class="tab-btn" data-mode="admin">Super Admin (admin_reader)</button>
+      <div class="grid-3">
+        <div class="card">
+          <h3>apps/api <span class="badge">NestJS + Prisma</span></h3>
+          <p>Central backend API, BullMQ background jobs, Socket.IO real-time KDS/print events, PostgreSQL (with forced RLS), and Redis caching.</p>
         </div>
-
-        <div class="rls-grid">
-          <div>
-            <div style="font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 8px;">WHAT RUNS IN POSTGRESQL</div>
-            <div class="sql-box" id="rls-sql"></div>
-            <div style="margin-top: 12px; font-size: 13px; color: var(--muted);" id="rls-note"></div>
-          </div>
-
-          <div>
-            <div style="font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 8px;">DATABASE ROWS IN "outlet" TABLE</div>
-            <div class="db-rows" id="rls-rows"></div>
-          </div>
+        <div class="card">
+          <h3>apps/dashboard <span class="badge">Next.js</span></h3>
+          <p>Owner &amp; Manager web portal: outlets, menu import/export, inventory &amp; recipes, reports, attendance, payroll, Razorpay billing, and DPDP privacy tools.</p>
+        </div>
+        <div class="card">
+          <h3>apps/pos <span class="badge green">Vite React PWA</span></h3>
+          <p>Fast cashier/waiter/KDS terminal with PIN lock, offline order engine (IndexedDB), sync status bar, browser print fallback, and clock-in/out.</p>
+        </div>
+        <div class="card">
+          <h3>apps/pos-desktop <span class="badge green">Electron Windows</span></h3>
+          <p>Desktop counter wrapper with silent LAN (TCP 9100) &amp; USB RAW printing, persistent offline storage, auto-updates, and Sentry crash reporting.</p>
+        </div>
+        <div class="card">
+          <h3>apps/admin <span class="badge amber">Super Admin</span></h3>
+          <p>Internal ops console: TOTP 2FA login, tenant MRR &amp; churn metrics, audited read-only/full impersonation, Razorpay plan sync, and 4-week pilot health tracker.</p>
+        </div>
+        <div class="card">
+          <h3>apps/web <span class="badge">Next.js SEO</span></h3>
+          <p>Public marketing site: home, cloud kitchens, restaurants, live API pricing, demo lead capture, supported printers page, and legal drafts.</p>
         </div>
       </div>
-    </section>
 
-    <!-- 3. THREE AUTH FLOWS -->
-    <section id="auth" class="reveal">
-      <div class="sec-head">
-        <div class="sec-tag">03 / Identity &amp; Sessions</div>
-        <h2>Three Separate Authentication Paths</h2>
-        <p>Owners, floor staff, and super admins never share tokens or login mechanisms. Select a flow and step through it.</p>
-      </div>
-
-      <div class="card">
-        <div class="btn-row" id="auth-tabs">
-          <button class="tab-btn active" data-auth="otp">1. Owner / Manager (Phone OTP)</button>
-          <button class="tab-btn" data-auth="pin">2. Floor Staff POS (Outlet + PIN)</button>
-          <button class="tab-btn" data-auth="admin">3. Super Admin (Email + Password)</button>
+      <div class="grid-2" style="margin-top: 14px;">
+        <div class="card">
+          <h3>packages/pricing &amp; packages/receipt</h3>
+          <p><code>pricing</code> computes integer-paise GST, discounts, service charges, and round-offs identically on server &amp; offline POS. <code>receipt</code> renders ESC/POS bytes, HTML print slips, KOTs, Z-reports, and hardware diagnostics slips.</p>
         </div>
-
-        <div class="stepper" id="auth-stepper"></div>
-
-        <div style="margin-top: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-          <span style="font-size: 13px; color: var(--muted);" id="auth-summary"></span>
-          <button class="tab-btn" id="replay-auth" type="button">Replay Step Animation</button>
+        <div class="card">
+          <h3>packages/print-core, shared-types &amp; tools/virtual-printer</h3>
+          <p><code>print-core</code> shares LAN/USB dispatch between the standalone print agent and Electron desktop app. <code>tools/virtual-printer</code> captures ESC/POS jobs in CI/tests without physical hardware.</p>
         </div>
       </div>
     </section>
 
-    <!-- 4. RBAC PERMISSIONS -->
+    <!-- STAGES 1-7 EXPLORER -->
+    <section id="stages" class="reveal">
+      <div class="section-head">
+        <span class="section-tag">02 · Feature Inventory (Stages 1–7)</span>
+        <h2>Every Capability in One View</h2>
+        <p class="section-desc">Click any stage below to see what is built and how it helps a restaurant run day-to-day.</p>
+      </div>
+
+      <div class="tabs" id="stage-tabs">
+        <button class="tab-btn active" data-stage="1">Stage 1 · Core &amp; RBAC</button>
+        <button class="tab-btn" data-stage="2">Stage 2 · Menu</button>
+        <button class="tab-btn" data-stage="3">Stage 3 · Billing &amp; GST</button>
+        <button class="tab-btn" data-stage="4">Stage 4 · Kitchen &amp; Print</button>
+        <button class="tab-btn" data-stage="5">Stage 5 · Day Close &amp; Stock</button>
+        <button class="tab-btn" data-stage="6">Stage 6 · Staff, Pay &amp; SaaS</button>
+        <button class="tab-btn" data-stage="7">Stage 7 · Offline, Infra &amp; Pilot</button>
+      </div>
+
+      <div class="panel" id="stage-panel"></div>
+    </section>
+
+    <!-- ORDER TO DAY CLOSE FLOW -->
+    <section id="billing-flow" class="reveal">
+      <div class="section-head">
+        <span class="section-tag">03 · End-to-End Business Flow</span>
+        <h2>From Taking an Order to Closing the Day</h2>
+        <p class="section-desc">Every rupee, stock gram, and kitchen ticket stays consistent across devices.</p>
+      </div>
+
+      <div class="flow-steps">
+        <div class="flow-step">
+          <div class="step-num">STEP 1</div>
+          <h4>Order Created</h4>
+          <p>Dine-in table, takeaway, or aggregator order carries a unique <code>client_id</code> so retries never duplicate.</p>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">STEP 2</div>
+          <h4>Snapshot &amp; Price</h4>
+          <p>Line items snapshot name, variant, add-ons, and tax rate. <code>packages/pricing</code> calculates totals in integer paise.</p>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">STEP 3</div>
+          <h4>KOT to Kitchen</h4>
+          <p>Unsent items split by station (Tandoor, Bar, Kitchen), print via ESC/POS, and stream to KDS via WebSockets.</p>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">STEP 4</div>
+          <h4>Gapless GST Bill</h4>
+          <p>Issues Tax Invoice (CGST/SGST) or Bill of Supply with an atomic gapless April–March FY invoice number.</p>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">STEP 5</div>
+          <h4>Outbox Stock</h4>
+          <p>Invoice triggers an idempotent background outbox event deducting recipe ingredients from <code>stock_ledger</code>.</p>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">STEP 6</div>
+          <h4>Day Close (Z-Report)</h4>
+          <p>Cashier counts drawer, records expected vs actual cash difference, locks the business day, and emails owner summary.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- OFFLINE & HARDWARE PRINTING -->
+    <section id="offline" class="reveal">
+      <div class="section-head">
+        <span class="section-tag">04 · Built for Real Indian Kitchens</span>
+        <h2>Offline-First POS &amp; Hardware Printing</h2>
+        <p class="section-desc">Internet drops during dinner rush will not stop billing or kitchen tickets.</p>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <h3>Persistent Command Queue <span class="badge green">IndexedDB</span></h3>
+          <p>Orders, items, KOTs, within-limit discounts, payments, and bills queue locally with <code>clientId</code> and replay in order when online. Devices with unsynced commands cannot log out or wipe data.</p>
+        </div>
+        <div class="card">
+          <h3>Per-Device Invoice Series <span class="badge">No Gaps</span></h3>
+          <p>Each registered POS counter gets a 2-char code (e.g. <code>A1</code>). Offline bills use <code>&lt;prefix&gt;&lt;device&gt;/&lt;FY&gt;/&lt;seq&gt;</code>. Price changes while offline are flagged for manager review instead of silently altering issued bills.</p>
+        </div>
+        <div class="card">
+          <h3>Silent Printing &amp; Diagnostics <span class="badge amber">LAN + USB</span></h3>
+          <p><code>apps/pos-desktop</code> prints silently over TCP 9100 or Windows RAW USB. Built-in Printer Diagnostics tests ruler width, ₹ code pages, Hindi text, QR, auto-cut, and cash drawer kick, saving per-printer profiles.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- RBAC & SECURITY -->
     <section id="rbac" class="reveal">
-      <div class="sec-head">
-        <div class="sec-tag">04 / Authorization</div>
-        <h2>Default-Deny RBAC: 6 Roles &times; 12 Permissions</h2>
-        <p>Every NestJS endpoint requires <code style="color: var(--accent);">@RequirePermission(...)</code> and Next.js pages enforce the same rules on the server. Click a role to see what it can do.</p>
+      <div class="section-head">
+        <span class="section-tag">05 · Access Control &amp; Isolation</span>
+        <h2>Interactive Role &amp; Security Explorer</h2>
+        <p class="section-desc">Click any role to see its exact permissions and what the API/Dashboard allows or refuses (<code>403</code>).</p>
       </div>
 
-      <div class="card">
-        <div class="btn-row" id="role-tabs">
-          <button class="tab-btn active" data-role="Owner">Owner</button>
-          <button class="tab-btn" data-role="Manager">Manager</button>
-          <button class="tab-btn" data-role="Cashier">Cashier</button>
-          <button class="tab-btn" data-role="Waiter">Waiter</button>
-          <button class="tab-btn" data-role="Kitchen">Kitchen</button>
-          <button class="tab-btn" data-role="Store">Store</button>
-        </div>
+      <div class="tabs" id="role-tabs">
+        <button class="tab-btn active" data-role="Owner">Owner</button>
+        <button class="tab-btn" data-role="Manager">Manager</button>
+        <button class="tab-btn" data-role="Cashier">Cashier</button>
+        <button class="tab-btn" data-role="Waiter">Waiter</button>
+        <button class="tab-btn" data-role="Kitchen">Kitchen</button>
+        <button class="tab-btn" data-role="Store">Store</button>
+      </div>
 
-        <div style="font-size: 13px; color: #e2e8f0;" id="role-note"></div>
-
+      <div class="panel">
+        <p id="role-note" style="font-size: 14px; color: var(--text);"></p>
         <div class="perm-grid" id="perm-grid"></div>
-
         <div class="sidebar-preview">
-          <span style="font-size: 12px; font-weight: 700; color: var(--muted);">DASHBOARD SIDEBAR &amp; DIRECT URL ACCESS:</span>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;" id="sidebar-pills"></div>
+          <span style="font-size: 12px; color: var(--muted); font-weight: 600;">Dashboard &amp; Sensitive Routes:</span>
+          <div id="sidebar-pills" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
         </div>
       </div>
     </section>
 
-    <!-- 5. ONBOARDING WIZARD -->
-    <section id="wizard" class="reveal">
-      <div class="sec-head">
-        <div class="sec-tag">05 / Owner Onboarding</div>
-        <h2>Resumable 4-Step Setup Wizard</h2>
-        <p>Progress is stored in <code style="color: var(--accent);">tenant.onboarding</code> JSON. Closing the browser mid-setup brings the Owner straight back to the saved step.</p>
+    <!-- ONBOARDING WIZARD -->
+    <section id="onboarding" class="reveal">
+      <div class="section-head">
+        <span class="section-tag">06 · Self-Serve Onboarding</span>
+        <h2>Website to First GST Bill in 5 Steps</h2>
+        <p class="section-desc">New restaurants sign up from the marketing site (with UTM tracking) and reach their first printed bill without manual help.</p>
       </div>
 
-      <div class="card">
-        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px;">
-          <span id="wiz-label" style="font-weight: 600;">Step 1 of 4 &mdash; Business type &amp; first outlet</span>
-          <span id="wiz-pct" class="badge green">25%</span>
-        </div>
-        <div class="progress-track">
-          <div class="progress-fill" id="wiz-bar" style="width: 25%;"></div>
-        </div>
+      <div class="tabs" id="wiz-buttons">
+        <button class="tab-btn active" data-step="1">1. Outlet</button>
+        <button class="tab-btn" data-step="2">2. Tax &amp; GST</button>
+        <button class="tab-btn" data-step="3">3. Real Menu</button>
+        <button class="tab-btn" data-step="4">4. Staff &amp; Printer</button>
+        <button class="tab-btn" data-step="5">5. First Bill</button>
+      </div>
 
-        <div class="btn-row" id="wiz-buttons">
-          <button class="tab-btn active" data-step="1">Step 1: Outlet</button>
-          <button class="tab-btn" data-step="2">Step 2: Tax Settings</button>
-          <button class="tab-btn" data-step="3">Step 3: Menu (Skip)</button>
-          <button class="tab-btn" data-step="4">Step 4: First Staff + PIN</button>
+      <div class="panel">
+        <div style="display:flex; justify-content:space-between; font-size:13px;">
+          <strong id="wiz-label"></strong>
+          <span id="wiz-pct" style="font-family:var(--mono); color:var(--green);"></span>
         </div>
-
-        <div id="wiz-detail" style="background: var(--bg-soft); border: 1px solid var(--border); border-radius: 12px; padding: 16px; font-size: 14px;"></div>
+        <div class="progress-track"><div class="progress-fill" id="wiz-bar"></div></div>
+        <div id="wiz-detail" style="font-size:14px; color:var(--muted);"></div>
       </div>
     </section>
 
-    <!-- 6. DATABASE & AUDIT -->
-    <section id="database" class="reveal">
-      <div class="sec-head">
-        <div class="sec-tag">06 / Data Model &amp; Compliance</div>
-        <h2>12 Tables &amp; Tamper-Resistant Audit Logging</h2>
-        <p>Customer data is never hard-deleted (archived via <code style="color: var(--accent);">archived_at</code>), and <code style="color: var(--accent);">audit_log</code> blocks updates/deletes while auto-redacting secrets.</p>
+    <!-- OPS, PRIVACY & LAUNCH -->
+    <section id="ops" class="reveal">
+      <div class="section-head">
+        <span class="section-tag">07 · Production, DPDP Privacy &amp; Pilot</span>
+        <h2>Built for Production &amp; Ready for Pilot</h2>
+        <p class="section-desc">Security scanning, DPDP privacy rights, AWS Mumbai infrastructure, and 4-week pilot monitoring are built in.</p>
       </div>
 
-      <div class="schema-grid" style="margin-bottom: 18px;">
-        <div class="table-card">
-          <h4>tenant-owned (Forced RLS) <span class="badge green">7 tables</span></h4>
-          <p><code style="color: #e2e8f0;">tenant, outlet, app_user, role, user_outlet, audit_log, refresh_token</code><br />All enforce <code style="color: var(--accent);">tenant_id</code> isolation via <code style="color: var(--accent);">app_user</code>.</p>
+      <div class="grid-3">
+        <div class="card">
+          <h3>Security &amp; CI Scanners</h3>
+          <ul class="clean">
+            <li>Automated cross-tenant sweep over all OpenAPI routes</li>
+            <li>Strict CORS, CSP, HSTS &amp; frame protection on all apps</li>
+            <li>Formula-injection escaping in all CSV/Excel exports</li>
+            <li><code>pnpm audit</code>, Gitleaks, Semgrep &amp; Trivy in GitHub Actions</li>
+          </ul>
         </div>
-        <div class="table-card">
-          <h4>RBAC &amp; Plans <span class="badge">3 tables</span></h4>
-          <p><code style="color: #e2e8f0;">plan, permission, role_permission</code><br />Seeded plans: <strong>trial</strong> (1 outlet), <strong>starter</strong> (2), <strong>growth</strong> (10).</p>
+        <div class="card">
+          <h3>DPDP Act Privacy Tools</h3>
+          <ul class="clean">
+            <li>Owner "Download all my data" ZIP (CSV + JSON) even in read-only mode</li>
+            <li>Diner phone/name masking for non-owners &amp; one-click anonymisation</li>
+            <li>Account closure with 30-day grace + 8-year tax invoice retention</li>
+            <li>Automated redaction of PINs, OTPs, tokens, phones, salary &amp; cards in logs</li>
+          </ul>
         </div>
-        <div class="table-card">
-          <h4>Auth &amp; Super Admin <span class="badge amber">2 tables</span></h4>
-          <p><code style="color: #e2e8f0;">otp_code, super_admin</code><br />OTP hashes (argon2, 5m TTL) and isolated super-admin credentials.</p>
-        </div>
-      </div>
-
-      <div class="card">
-        <div style="font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 10px;">AUTOMATIC AUDIT LOG SANITIZER (AuditService)</div>
-        <div class="audit-compare">
-          <div class="sql-box">{
-  "otp": "654321",
-  "pin": "4321",
-  "accessToken": "eyJhbGci...",
-  "phone": "+919876543210"
-}</div>
-          <div class="arrow-pulse">&rarr;</div>
-          <div class="sql-box" style="border-color: rgba(52, 211, 153, 0.4);">{
-  "otp": "[REDACTED]",
-  "pin": "[REDACTED]",
-  "accessToken": "[REDACTED]",
-  "phone": "+********3210"
-}</div>
+        <div class="card">
+          <h3>Infra, Runbooks &amp; Pilot</h3>
+          <ul class="clean">
+            <li>Terraform AWS Mumbai (<code>ap-south-1</code>) with 14-day RDS PITR</li>
+            <li>8 incident runbooks &amp; monthly DB backup restore drill script</li>
+            <li>k6 load tests (50 outlets dinner peak, 3x spike, 2h soak)</li>
+            <li>Pilot health dashboard, in-app Feedback &amp; Monday email summary</li>
+          </ul>
         </div>
       </div>
     </section>
-
-    <!-- 7. EXPLAIN TO ANYONE -->
-    <section id="explain" class="reveal">
-      <div class="sec-head">
-        <div class="sec-tag">07 / Talking Points</div>
-        <h2>How to Explain Key Design Choices to Anyone</h2>
-      </div>
-
-      <div class="card">
-        <div class="qa-item">
-          <div class="qa-q">1. Why put all restaurants in one database instead of one database per restaurant?</div>
-          <div class="qa-a">One shared database keeps migrations, backups, and connection pooling simple as thousands of restaurants sign up—while Postgres Row-Level Security (RLS) makes cross-tenant leaks impossible even if a developer forgets a <code style="color: var(--accent);">WHERE tenant_id = ...</code> clause.</div>
-        </div>
-        <div class="qa-item">
-          <div class="qa-q">2. Why use three Postgres roles (app, app_user, admin_reader)?</div>
-          <div class="qa-a">Separation of powers: <strong>app</strong> runs migrations/seeds only, <strong>app_user</strong> runs the normal API under forced RLS (<code style="color: var(--accent);">NOBYPASSRLS</code>), and <strong>admin_reader</strong> has <code style="color: var(--accent);">BYPASSRLS</code> with <code style="color: var(--accent);">SELECT</code>-only privileges on 4 tables so the Super Admin console can list tenants without ever being able to mutate business data.</div>
-        </div>
-        <div class="qa-item">
-          <div class="qa-q">3. Why store tokens in httpOnly cookies instead of localStorage?</div>
-          <div class="qa-a">JavaScript in the browser cannot read <code style="color: var(--accent);">httpOnly</code> cookies, protecting access and refresh tokens from XSS attacks. Next.js Route Handlers and <code style="color: var(--accent);">proxy.ts</code> handle token forwarding and silent refresh on the server.</div>
-        </div>
-        <div class="qa-item">
-          <div class="qa-q">4. How are floor staff (POS) and Owners authenticated differently?</div>
-          <div class="qa-a">Owners/Managers use Phone OTP + 15m JWT + 30d refresh tokens. Cashiers/Waiters/Kitchen/Store staff don't need phones—they use an outlet code + username + 4–6 digit Argon2 PIN for a 12-hour outlet-scoped token, and still get blocked with HTTP 403 if they try to open Owner/Manager screens.</div>
-        </div>
-      </div>
-    </section>
-
   </main>
 
   <script>
-    // 1. Scroll reveal animation
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("visible");
-          }
-        });
-      },
-      { threshold: 0.1 }
-    );
+    // Reveal on scroll
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((e) => { if (e.isIntersecting) e.target.classList.add("visible"); });
+    }, { threshold: 0.08 });
     document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
 
-    // 2. Architecture Node Inspector
-    const NODE_INFO = {
-      dashboard: {
-        badge: "apps/dashboard • Port 3001",
-        title: "Restaurant Owner & Manager UI",
-        desc: "Next.js 16 + Tailwind + shadcn/ui. Calls NestJS exclusively from server-side Route Handlers and stores JWTs in httpOnly, sameSite=lax cookies—never localStorage.",
-        bullets: "• proxy.ts protects /app & /onboarding + silently refreshes tokens<br>• Server pages call forbidden() (HTTP 403) if user lacks permission<br>• Sidebar dynamically filters links using GET /me permissions"
+    // Stage Explorer
+    const STAGES = {
+      1: {
+        title: "Stage 1 — Multi-Tenant Core, Auth, RBAC & Onboarding",
+        items: [
+          "Single PostgreSQL database with forced Row-Level Security (app_user cannot bypass RLS) and composite (tenant_id, id) foreign keys.",
+          "OTP signup/login, Argon2 password & POS PIN hashing, refresh token rotation with reuse detection, and immutable audit_log.",
+          "Outlet management (Cloud Kitchen, Restaurant, Hybrid) and 4-step self-serve onboarding wizard."
+        ]
       },
-      admin: {
-        badge: "apps/admin • Port 3002",
-        title: "Super Admin Console",
-        desc: "Isolated Next.js 16 app for platform operators. Uses its own pooja_super_admin_token httpOnly cookie and proxy.ts guard to view tenants and plans.",
-        bullets: "• /login authenticates against POST /admin/auth/login<br>• /tenants shows paginated directory + search by name or phone<br>• /plans displays seeded Trial, Starter, and Growth limits"
+      2: {
+        title: "Stage 2 — Menu, Variants, Channel Pricing & Import/Export",
+        items: [
+          "Tenant-level shared menu with per-outlet availability toggles and menu_version increment on every edit.",
+          "Categories, items, variants, channel-specific price overrides (Dine-in, Takeaway, Swiggy, Zomato), and add-on groups.",
+          "Excel/CSV menu import with two-step preview/confirm, template download, and formula-escaped exports."
+        ]
       },
-      api: {
-        badge: "apps/api • Port 3000",
-        title: "NestJS Core Backend",
-        desc: "Handles Phone OTP auth, PIN login, onboarding, outlets, staff, RBAC, audit logs, and Super Admin endpoints. Global guards enforce default-deny.",
-        bullets: "• JwtAuthGuard rejects Super Admin tokens on tenant routes<br>• SuperAdminGuard rejects tenant tokens on /admin/* routes<br>• Every sensitive mutation writes a sanitized audit_log row"
+      3: {
+        title: "Stage 3 — POS Orders, GST Billing & Approvals",
+        items: [
+          "Dining areas & tables (for restaurants/hybrids), split/merge/hold orders, and optimistic locking (version 409 conflict check).",
+          "Integer-paise calculations via packages/pricing supporting REGULAR (CGST/SGST), COMPOSITION, and UNREGISTERED GST schemes.",
+          "Gapless April–March FY invoice series, credit notes for bill cancellations, and manager PIN approvals for voids/high discounts."
+        ]
       },
-      postgres: {
-        badge: "PostgreSQL 17 • Port 5432",
-        title: "Shared Multi-Tenant Database",
-        desc: "Stores all 12 tables with UUID keys, UTC timestamps, and soft-archival (archived_at). Forced RLS guarantees tenant isolation inside Postgres itself.",
-        bullets: "• app: owner role for prisma migrate & prisma db seed only<br>• app_user: NOBYPASSRLS, cannot UPDATE/DELETE audit_log<br>• admin_reader: BYPASSRLS, SELECT-only on tenant/outlet/app_user/plan"
+      4: {
+        title: "Stage 4 — Kitchen Stations, WebSocket KDS & Thermal Printing",
+        items: [
+          "Kitchen stations with category/item routing; only unsent items generate per-station KOTs (with CANCELLED KOT slips on voids).",
+          "Real-time WebSocket KDS ticket lifecycle (NEW → PREPARING → READY → SERVED) plus recall audit.",
+          "Silent ESC/POS printing via Cloud Print Agent or Electron Desktop app, plus Chrome/Android HTML browser print fallback."
+        ]
       },
-      redis: {
-        badge: "Redis 7 • Port 6379",
-        title: "Rate Limits, Lockouts & Permission Cache",
-        desc: "Keeps abuse protection and authorization lookups fast across API requests.",
-        bullets: "• OTP rate limits per phone (5) & per IP (20)<br>• PIN login 15-minute lockout after 5 failed attempts<br>• Caches role permissions (cleared automatically when roles change)"
+      5: {
+        title: "Stage 5 — Day Close (Z-Report), Reports & Weighted-Avg Inventory",
+        items: [
+          "IST business-date engine (supports post-midnight kitchens), Z-report cash reconciliation, and owner-only day reopen.",
+          "Daily sales, item-wise, category-wise, GST summary, payment breakdown, and food-cost reports with CSV/Excel/PDF export.",
+          "Decimal-precision stock ledger (NUMERIC 14,3), weighted average purchase cost, recipes, stock counts, and outbox invoice deductions."
+        ]
+      },
+      6: {
+        title: "Stage 6 — Staff Attendance, Payroll, Razorpay & Super Admin",
+        items: [
+          "POS PIN clock-in/out across midnight, shift rosters, leave/holiday rules, auto-close job, and audited manual corrections.",
+          "Owner-only Indian payroll: monthly/daily structures, advances with multi-month recovery, Excel/PDF sheets & payslips.",
+          "EntitlementService limits, Razorpay subscriptions & webhooks, GST platform invoices, Super Admin (TOTP + impersonation), support tickets, and marketing site."
+        ]
+      },
+      7: {
+        title: "Stage 7 — Offline POS, Desktop App, Security, DPDP & Pilot",
+        items: [
+          "IndexedDB offline order engine, per-device invoice series, 48h sync validation, and manager sync review queue.",
+          "Windows Electron POS Desktop app (silent TCP 9100 & USB RAW printing, auto-update, Sentry) and Printer Diagnostics tools.",
+          "AWS Mumbai Terraform/CDK infra, 8 runbooks, k6 load tests, CI security scanners, DPDP export/anonymisation, and 4-week pilot tools."
+        ]
       }
     };
 
-    document.querySelectorAll(".node-box").forEach((node) => {
-      node.addEventListener("click", () => {
-        document.querySelectorAll(".node-box").forEach((n) => n.classList.remove("active"));
-        node.classList.add("active");
-        const data = NODE_INFO[node.dataset.node];
-        document.getElementById("insp-badge").textContent = data.badge;
-        document.getElementById("insp-title").textContent = data.title;
-        document.getElementById("insp-desc").textContent = data.desc;
-        document.getElementById("insp-bullets").innerHTML = data.bullets;
-      });
-    });
-
-    // 3. RLS Simulator
-    const SAMPLE_OUTLETS = [
-      { id: "out-a1", tenant: "A", name: "Spice Route — Indiranagar", type: "RESTAURANT" },
-      { id: "out-a2", tenant: "A", name: "Spice Route — Koramangala", type: "CLOUD_KITCHEN" },
-      { id: "out-b1", tenant: "B", name: "Tandoor Co — Bandra", type: "HYBRID" }
-    ];
-
-    const RLS_MODES = {
-      tenantA: {
-        sql: "BEGIN;\nSELECT set_config('app.tenant_id', 'tenant-A-uuid', true);\nSELECT * FROM outlet;\nCOMMIT;",
-        note: "app_user has NOBYPASSRLS. Postgres checks tenant_id = 'tenant-A-uuid' and hides Tenant B rows.",
-        allow: (r) => r.tenant === "A"
-      },
-      tenantB: {
-        sql: "BEGIN;\nSELECT set_config('app.tenant_id', 'tenant-B-uuid', true);\nSELECT * FROM outlet;\nCOMMIT;",
-        note: "Same query, different session setting. Only Tenant B's outlet is visible; updates/deletes against A affect 0 rows.",
-        allow: (r) => r.tenant === "B"
-      },
-      none: {
-        sql: "-- Direct query without withTenant()\nSELECT * FROM outlet;",
-        note: "Zero-tenant default deny: current_setting('app.tenant_id', true) is NULL, so Postgres returns 0 rows.",
-        allow: () => false
-      },
-      admin: {
-        sql: "-- Connected via ADMIN_DATABASE_URL (admin_reader)\nSELECT id, name, business_type FROM outlet;",
-        note: "admin_reader has BYPASSRLS + SELECT-only on tenant, outlet, app_user, plan. Any INSERT/UPDATE/DELETE fails with permission denied.",
-        allow: () => true
-      }
-    };
-
-    function renderRls(modeKey) {
-      const cfg = RLS_MODES[modeKey];
-      document.getElementById("rls-sql").textContent = cfg.sql;
-      document.getElementById("rls-note").textContent = cfg.note;
-      const container = document.getElementById("rls-rows");
-      container.innerHTML = "";
-      SAMPLE_OUTLETS.forEach((row) => {
-        const visible = cfg.allow(row);
-        const div = document.createElement("div");
-        div.className = `db-row ${visible ? "allowed" : "blocked"}`;
-        div.innerHTML = `
-          <div>
-            <strong>${row.name}</strong>
-            <div style="font-size:11px; color: var(--muted);">Tenant ${row.tenant} &bull; ${row.type}</div>
-          </div>
-          <span class="badge ${visible ? "green" : "rose"}">${visible ? "VISIBLE" : "HIDDEN BY RLS"}</span>
-        `;
-        container.appendChild(div);
-      });
+    function renderStage(id) {
+      const s = STAGES[id];
+      document.getElementById("stage-panel").innerHTML = `
+        <h3 style="font-size:17px; margin-bottom:8px;">${s.title}</h3>
+        <ul class="clean">${s.items.map((i) => `<li>${i}</li>`).join("")}</ul>
+      `;
     }
-
-    document.querySelectorAll("#rls-buttons .tab-btn").forEach((btn) => {
+    document.querySelectorAll("#stage-tabs .tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        document.querySelectorAll("#rls-buttons .tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll("#stage-tabs .tab-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
-        renderRls(btn.dataset.mode);
+        renderStage(btn.dataset.stage);
       });
     });
-    renderRls("tenantA");
+    renderStage("1");
 
-    // 4. Auth Stepper
-    const AUTH_FLOWS = {
-      otp: {
-        summary: "Used by Owners & Managers on apps/dashboard (/signup & /login). Tokens stay in httpOnly cookies.",
-        steps: [
-          { title: "Request 6-digit OTP", desc: "POST /auth/signup or /login/request. Redis rate-limits per phone (5) & IP (20)." },
-          { title: "Argon2 Hash + 5m TTL", desc: "OTP is stored hashed in otp_code (max 5 tries, single-use) and logged by ConsoleOtpSender." },
-          { title: "Verify & Issue Tokens", desc: "Signup creates Tenant + 6 roles + Owner in 1 transaction. Returns 15m JWT + 30d refresh token." },
-          { title: "Silent Rotation", desc: "Dashboard stores tokens in httpOnly cookies; proxy.ts & /api/me silently rotate refresh tokens." }
-        ]
-      },
-      pin: {
-        summary: "Used by Cashier, Waiter, Kitchen, and Store staff on POS terminals. Never issues a refresh token.",
-        steps: [
-          { title: "Manager Sets PIN", desc: "POST /staff/:id/pin hashes a 4–6 digit PIN with Argon2 and logs STAFF_PIN_SET (no PIN stored)." },
-          { title: "Enter Outlet Code + PIN", desc: "POST /auth/pin-login resolves outlet globally, checks active user & outlet assignment." },
-          { title: "Redis Lockout Guard", desc: "5 wrong PIN attempts lock that user for 15 minutes; always returns a generic 401 message." },
-          { title: "12h Scoped Token", desc: "Issues a 12-hour JWT scoped to that outletId. Rejected (403) on settings/staff endpoints." }
-        ]
-      },
-      admin: {
-        summary: "Used by platform operators on apps/admin (/login). Completely isolated from tenant JWTs.",
-        steps: [
-          { title: "Seeded from Env", desc: "prisma db seed hashes SUPER_ADMIN_PASSWORD with Argon2 into the global super_admin table." },
-          { title: "Rate-Limited Login", desc: "POST /admin/auth/login checks Redis rate limits (5/email, 20/IP) and verifies Argon2 hash." },
-          { title: "Dedicated Secret & Aud", desc: "Signs 8h JWT using SUPER_ADMIN_JWT_SECRET with audience 'super-admin' & tokenType 'super_admin'." },
-          { title: "Mutual Guard Rejection", desc: "SuperAdminGuard rejects tenant tokens; tenant JwtAuthGuard rejects super-admin tokens." }
-        ]
-      }
-    };
-
-    let currentAuth = "otp";
-    let authTimer = null;
-
-    function playAuthStepper(flowKey) {
-      currentAuth = flowKey;
-      if (authTimer) clearInterval(authTimer);
-      const flow = AUTH_FLOWS[flowKey];
-      document.getElementById("auth-summary").textContent = flow.summary;
-      const wrap = document.getElementById("auth-stepper");
-      wrap.innerHTML = flow.steps
-        .map(
-          (s, idx) => `
-          <div class="step-card ${idx === 0 ? "lit" : ""}" data-idx="${idx}">
-            <div class="step-num">${idx + 1}</div>
-            <h4>${s.title}</h4>
-            <p>${s.desc}</p>
-          </div>
-        `
-        )
-        .join("");
-
-      let activeIdx = 0;
-      authTimer = setInterval(() => {
-        activeIdx = (activeIdx + 1) % 4;
-        wrap.querySelectorAll(".step-card").forEach((c, i) => {
-          c.classList.toggle("lit", i === activeIdx);
-        });
-      }, 1500);
-    }
-
-    document.querySelectorAll("#auth-tabs .tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("#auth-tabs .tab-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        playAuthStepper(btn.dataset.auth);
-      });
-    });
-    document.getElementById("replay-auth").addEventListener("click", () => playAuthStepper(currentAuth));
-    playAuthStepper("otp");
-
-    // 5. RBAC Matrix
+    // RBAC Matrix
     const ALL_PERMS = [
-      "order.create",
-      "payment.collect",
-      "bill.void",
-      "kitchen.update",
-      "menu.edit",
-      "stock.manage",
-      "cost.view",
-      "report.view",
-      "staff.manage",
-      "salary.view",
-      "settings.manage",
-      "outlet.manage"
+      "outlet.manage", "staff.manage", "settings.manage", "salary.view",
+      "menu.edit", "order.create", "payment.collect", "discount.high",
+      "void.approve", "kitchen.update", "stock.manage", "reports.view"
     ];
-
     const ROLE_DATA = {
       Owner: {
         perms: ALL_PERMS,
-        note: "Full control across all outlets, staff, onboarding, settings, and audit logs."
+        note: "Full access across all outlets, including payroll (salary.view), Razorpay billing, DPDP data export, and diner anonymisation."
       },
       Manager: {
-        perms: ALL_PERMS.filter((p) => !["salary.view", "settings.manage", "outlet.manage"].includes(p)),
-        note: "Can manage staff and edit assigned outlets, but cannot create/archive outlets, view salaries, create Owners, or open Settings/Audit Logs."
+        perms: ["outlet.manage", "staff.manage", "menu.edit", "order.create", "payment.collect", "discount.high", "void.approve", "kitchen.update", "stock.manage", "reports.view"],
+        note: "Runs day-to-day outlet operations, approves voids/discounts, and manages stock & rosters. Blocked (403) from salary endpoints and owner privacy actions."
       },
       Cashier: {
         perms: ["order.create", "payment.collect"],
-        note: "Floor billing role. Sees only Dashboard; direct visits to /app/outlets, /app/staff, /app/settings, or /app/audit-logs return HTTP 403."
+        note: "Counter billing, payments, offline POS orders, and own attendance clock-in/out. Diner phone numbers are masked in order lists."
       },
       Waiter: {
         perms: ["order.create"],
-        note: "Table ordering role. Blocked (403) from management, outlet, staff, and settings endpoints/pages."
+        note: "Takes dine-in table orders and sends KOTs. Cannot settle bills or access dashboard settings."
       },
       Kitchen: {
         perms: ["kitchen.update"],
-        note: "KDS ticket status updates only. Blocked (403) from all dashboard management pages."
+        note: "KDS ticket status updates (Preparing / Ready / Served) only."
       },
       Store: {
         perms: ["stock.manage"],
-        note: "Inventory management only. Blocked (403) from outlets, staff, settings, and audit logs."
+        note: "Purchases, stock counts, recipes, and ingredient management only."
       }
     };
-
     const SIDEBAR_ITEMS = [
-      { label: "Dashboard (/app)", check: () => true },
-      { label: "Outlets (/app/outlets)", check: (p) => p.includes("outlet.manage") || p.includes("staff.manage") },
-      { label: "Staff (/app/staff)", check: (p) => p.includes("staff.manage") },
-      { label: "Settings (/app/settings)", check: (p) => p.includes("settings.manage") },
-      { label: "Audit log (/app/audit-logs)", check: (p) => p.includes("settings.manage") }
+      { label: "POS & Orders", check: (p) => p.includes("order.create") },
+      { label: "Menu & Inventory", check: (p) => p.includes("menu.edit") || p.includes("stock.manage") },
+      { label: "Reports & Attendance", check: (p) => p.includes("reports.view") || p.includes("staff.manage") },
+      { label: "Payroll (Owner)", check: (p) => p.includes("salary.view") },
+      { label: "Settings & Privacy", check: (p) => p.includes("settings.manage") }
     ];
 
     function renderRole(roleName) {
       const data = ROLE_DATA[roleName];
       document.getElementById("role-note").textContent = data.note;
-
-      const grid = document.getElementById("perm-grid");
-      grid.innerHTML = ALL_PERMS.map((code) => {
+      document.getElementById("perm-grid").innerHTML = ALL_PERMS.map((code) => {
         const has = data.perms.includes(code);
         return `<div class="perm-chip ${has ? "yes" : "no"}"><span>${code}</span><span>${has ? "✓" : "✕"}</span></div>`;
       }).join("");
-
-      const pills = document.getElementById("sidebar-pills");
-      pills.innerHTML = SIDEBAR_ITEMS.map((item) => {
+      document.getElementById("sidebar-pills").innerHTML = SIDEBAR_ITEMS.map((item) => {
         const ok = item.check(data.perms);
         return `<span class="nav-pill ${ok ? "shown" : "hidden"}">${item.label}${ok ? "" : " (403)"}</span>`;
       }).join("");
     }
-
     document.querySelectorAll("#role-tabs .tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("#role-tabs .tab-btn").forEach((b) => b.classList.remove("active"));
@@ -1300,30 +727,34 @@
     });
     renderRole("Owner");
 
-    // 6. Onboarding Wizard Demo
+    // Onboarding Wizard
     const WIZARD_STEPS = {
       1: {
-        label: "Step 1 of 4 — Business type & first outlet",
-        pct: 25,
-        html: "<strong>Creates the first outlet:</strong> Collects Outlet Name, Business Type (<code>CLOUD_KITCHEN</code>, <code>RESTAURANT</code>, or <code>HYBRID</code>), and Address. Sets default feature modules and saves <code>completedSteps: [1]</code> in <code>tenant.onboarding</code>."
+        label: "Step 1 of 5 — Business type & first outlet",
+        pct: 20,
+        html: "Creates the first outlet (<code>CLOUD_KITCHEN</code>, <code>RESTAURANT</code>, or <code>HYBRID</code>), captures UTM source from the website, and records <code>SIGNUP</code> activation."
       },
       2: {
-        label: "Step 2 of 4 — Tax settings",
-        pct: 50,
-        html: "<strong>Saves outlet tax configuration:</strong> Validates optional 15-character GSTIN, whether menu prices include GST, and service charge %. Stored in <code>outlet.settings</code> and <code>outlet.gstin</code>."
+        label: "Step 2 of 5 — Tax & GST settings",
+        pct: 40,
+        html: "Configures 15-character GSTIN, GST scheme (Regular / Composition / Unregistered), tax-inclusive pricing, and optional service charge."
       },
       3: {
-        label: "Step 3 of 4 — Menu",
-        pct: 75,
-        html: "<strong>Placeholder card:</strong> Displays <em>&ldquo;Menu setup arrives in the next update&rdquo;</em> with a <strong>Skip</strong> button. Adds <code>3</code> to <code>skippedSteps</code> and advances to Step 4."
+        label: "Step 3 of 5 — Real menu setup",
+        pct: 60,
+        html: "Choose <strong>Import from Excel</strong>, <strong>Use a sample menu</strong> (tailored to business type), or <strong>Add items manually</strong>."
       },
       4: {
-        label: "Step 4 of 4 — Add your first staff member",
+        label: "Step 4 of 5 — Staff PIN & optional printer setup",
+        pct: 80,
+        html: "Creates the first cashier/manager with an Argon2 POS PIN and optionally pairs a LAN/USB printer (skippable)."
+      },
+      5: {
+        label: "Step 5 of 5 — Take your first GST bill",
         pct: 100,
-        html: "<strong>Creates staff &amp; POS PIN:</strong> Collects Name, Username, Role, and 4–6 digit PIN. Calls <code>POST /staff</code> + <code>POST /staff/:id/pin</code> (Argon2), marks onboarding complete, and redirects to <code>/app</code>."
+        html: "Opens <code>apps/pos</code> with the outlet code pre-filled and tracks <code>WIZARD_FINISHED</code> and <code>FIRST_BILL</code> activation events."
       }
     };
-
     function renderWizard(step) {
       const info = WIZARD_STEPS[step];
       document.getElementById("wiz-label").textContent = info.label;
@@ -1331,7 +762,6 @@
       document.getElementById("wiz-bar").style.width = `${info.pct}%`;
       document.getElementById("wiz-detail").innerHTML = info.html;
     }
-
     document.querySelectorAll("#wiz-buttons .tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("#wiz-buttons .tab-btn").forEach((b) => b.classList.remove("active"));

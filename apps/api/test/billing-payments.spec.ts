@@ -258,7 +258,7 @@ describe('Payments, Invoices & Credit Notes Integration Tests', () => {
     await request(app.getHttpServer())
       .patch(`/outlets/${outletId}`)
       .set('Authorization', `Bearer ${owner.accessToken}`)
-      .send({ settings: { invoicePrefix: 'KOR' } })
+      .send({ settings: { invoicePrefix: 'KR' } })
       .expect(200);
 
     // Seed an older financial year sequence (2024-25 at next_no=99) to prove current FY starts at 1
@@ -266,7 +266,7 @@ describe('Payments, Invoices & Credit Notes Integration Tests', () => {
       data: {
         tenantId,
         outletId,
-        series: 'KOR',
+        series: 'KR',
         financialYear: '2024-25',
         nextNo: 99,
       },
@@ -281,7 +281,7 @@ describe('Payments, Invoices & Credit Notes Integration Tests', () => {
         await invoicesService.allocateSequenceNumber(tx, {
           tenantId,
           outletId,
-          series: 'KOR',
+          series: 'KR',
           financialYear: currentFy,
         });
         throw new Error('Simulated failure');
@@ -327,7 +327,7 @@ describe('Payments, Invoices & Credit Notes Integration Tests', () => {
     expect(new Set(invoiceNumbers).size).toBe(50);
     for (const num of invoiceNumbers) {
       expect(num.length).toBeLessThanOrEqual(16);
-      expect(num.startsWith('KOR/')).toBe(true);
+      expect(num.startsWith('KR/')).toBe(true);
     }
   }, 40000);
 
@@ -347,7 +347,7 @@ describe('Payments, Invoices & Credit Notes Integration Tests', () => {
       .set('Authorization', `Bearer ${ownerA.accessToken}`)
       .send({
         settings: {
-          invoicePrefix: 'IND',
+          invoicePrefix: 'IN',
           legalName: 'Bombay Brasserie Pvt Ltd',
           pricesIncludeGst: false,
         },
@@ -505,7 +505,7 @@ describe('Payments, Invoices & Credit Notes Integration Tests', () => {
         approvalId: refundApprovalId,
       })
       .expect(201);
-    expect((partialCnRes.body as { number: string; totals: { grandTotalPaise: number } }).number).toContain('IND-CN/');
+    expect((partialCnRes.body as { number: string; totals: { grandTotalPaise: number } }).number).toContain('IN-CN/');
     expect((partialCnRes.body as { totals: { grandTotalPaise: number } }).totals.grandTotalPaise).toBe(21000);
 
     // Cancel invoice requires CANCEL_BILL approval -> creates full credit note & marks payments REFUNDED
@@ -528,7 +528,7 @@ describe('Payments, Invoices & Credit Notes Integration Tests', () => {
       .send({ reason: 'Full bill reversal', approvalId: cancelApprovalId })
       .expect(200);
     expect((cancelInvRes.body as { invoice: { status: string } }).invoice.status).toBe('CANCELLED');
-    expect((cancelInvRes.body as { creditNote: { number: string } }).creditNote.number).toContain('IND-CN/');
+    expect((cancelInvRes.body as { creditNote: { number: string } }).creditNote.number).toContain('IN-CN/');
 
     // List & detail invoices
     const listRes = await request(app.getHttpServer())

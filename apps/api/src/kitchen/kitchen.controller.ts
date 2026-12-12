@@ -47,7 +47,7 @@ export class KitchenController {
   ) {}
 
   @Get('outlets/:id/stations')
-  @RequirePermission('settings.manage')
+  @RequirePermission('settings.manage', 'order.create', 'kitchen.update')
   listStations(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) outletId: string,
@@ -102,7 +102,7 @@ export class KitchenController {
   }
 
   @Get('outlets/:id/station-routes')
-  @RequirePermission('settings.manage')
+  @RequirePermission('settings.manage', 'order.create', 'kitchen.update')
   getStationRoutes(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) outletId: string,

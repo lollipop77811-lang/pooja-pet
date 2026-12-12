@@ -1,0 +1,42 @@
+name: Build POS Desktop Installer (Windows x64)
+
+on:
+  push:
+    tags:
+      - 'pos-desktop-v*'
+      - 'v*'
+
+jobs:
+  build-win64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        run: pnpm --filter "./packages/*" build
+
+      - name: Lint and test pos-desktop
+        run: |
+          pnpm --filter pos-desktop lint
+          pnpm --filter pos-desktop test
+
+      - name: Build Windows NSIS installer
+        env:
+          # Code signing certificate secrets (required before customer rollout to avoid SmartScreen warnings)
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: pnpm --filter pos-desktop dist:win
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pooja-pos-desktop-win64
+          path: apps/pos-desktop/release/*.exe

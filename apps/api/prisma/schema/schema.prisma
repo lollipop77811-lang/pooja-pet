@@ -63,6 +63,12 @@ model Tenant {
   utmCampaign            String?      @map("utm_campaign")
   utmTerm                String?      @map("utm_term")
   utmContent             String?      @map("utm_content")
+  taxRetentionYears      Int          @default(8) @map("tax_retention_years")
+  closureRequestedAt     DateTime?    @map("closure_requested_at")
+  closureConfirmedAt     DateTime?    @map("closure_confirmed_at")
+  closureScheduledPurgeAt DateTime?   @map("closure_scheduled_purge_at")
+  isPilot                Boolean      @default(false) @map("is_pilot")
+  pilotStartedAt         DateTime?    @map("pilot_started_at")
   onboarding             Json         @default("{}")
   settings               Json         @default("{}")
   menuVersion            Int          @default(1) @map("menu_version")
@@ -128,6 +134,9 @@ model Tenant {
   leaveRecords              LeaveRecord[]
   holidays                  Holiday[]
   salaryStructures          SalaryStructure[]
+  dataExportJobs            DataExportJob[]
+  accountClosureRequests    AccountClosureRequest[]
+  pilotFeedbacks            PilotFeedback[]
   salaryAdvances            SalaryAdvance[]
   salarySheets              SalarySheet[]
   salaryLines               SalaryLine[]
@@ -135,6 +144,9 @@ model Tenant {
   platformInvoices          PlatformInvoice[]
   supportTickets            SupportTicket[]
   activationEvents          ActivationEvent[]
+  posDevices                PosDevice[]
+  menuSnapshots             MenuSnapshot[]
+  syncReviews               SyncReview[]
 
   @@map("tenant")
 }
@@ -187,6 +199,9 @@ model Outlet {
   leaveRecords       LeaveRecord[]
   holidays           Holiday[]
   salarySheets       SalarySheet[]
+  posDevices         PosDevice[]
+  menuSnapshots      MenuSnapshot[]
+  syncReviews        SyncReview[]
 
   @@unique([tenantId, id])
   @@index([tenantId])

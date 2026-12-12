@@ -8,6 +8,7 @@ allowBuilds:
   '@prisma/engines': true
   '@scarf/scarf': false
   argon2: true
+  electron: true
   esbuild: true
   msgpackr-extract: false
   prisma: true

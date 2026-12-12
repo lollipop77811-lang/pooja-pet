@@ -6,9 +6,11 @@ import { AppModule } from './app.module.js';
 import { MenuModule } from './menu/menu.module.js';
 import { MenuSetupModule } from './menu-setup/menu-setup.module.js';
 import { RedisIoAdapter } from './realtime/redis-io.adapter.js';
+import { applyApiSecurity } from './security/security-headers.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
+  applyApiSecurity(app);
   const redisIoAdapter = new RedisIoAdapter(app);
   await redisIoAdapter.connectToRedis();
   app.useWebSocketAdapter(redisIoAdapter);

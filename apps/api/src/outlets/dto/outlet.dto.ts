@@ -64,7 +64,7 @@ export class OutletSettingsDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(5)
+  @MaxLength(2)
   invoicePrefix?: string;
 
   @IsOptional()

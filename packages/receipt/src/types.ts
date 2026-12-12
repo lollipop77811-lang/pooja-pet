@@ -185,3 +185,26 @@ export interface ReceiptDocument {
   title: string;
   blocks: ReceiptBlock[];
 }
+
+export type PrinterCutType = 'PARTIAL' | 'FULL' | 'NONE';
+export type PrinterDrawerPin = 0 | 1 | 'NONE';
+export type PrinterNonLatinMode = 'IMAGE' | 'SKIP' | 'ASCII_FALLBACK';
+
+export interface PrinterProfileSettings {
+  charsPerLine?: number;
+  codePage?: number;
+  useRsInsteadOfRupee?: boolean;
+  cutType?: PrinterCutType;
+  drawerPin?: PrinterDrawerPin;
+  nonLatinMode?: PrinterNonLatinMode;
+}
+
+export interface PrinterDiagnosticChecks {
+  ruler: boolean;
+  boldAndLarge: boolean;
+  rupeeSign: boolean;
+  hindiLine: boolean;
+  qrCode: boolean;
+  paperCut: boolean;
+  cashDrawer: boolean;
+}

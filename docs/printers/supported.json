@@ -1,0 +1,50 @@
+[
+  {
+    "model": "Epson TM-T82III",
+    "manufacturer": "Epson",
+    "connections": ["LAN", "USB"],
+    "paperSizesMm": [80],
+    "testedFeatures": ["Ruler 48 chars", "Bold & Large", "Native QR", "Partial Cut", "Cash Drawer Pin 2"],
+    "recommendedSettings": {
+      "charsPerLine": 48,
+      "codePage": 0,
+      "useRsInsteadOfRupee": true,
+      "cutType": "PARTIAL",
+      "drawerPin": 0,
+      "nonLatinMode": "ASCII_FALLBACK"
+    },
+    "notes": "Reliable counter & kitchen printer. Use Generic / Text Only or Epson APD on Windows USB."
+  },
+  {
+    "model": "TVSE RP-3200 Star",
+    "manufacturer": "TVS Electronics",
+    "connections": ["LAN", "USB"],
+    "paperSizesMm": [80],
+    "testedFeatures": ["Ruler 48 chars", "Bold & Large", "Native QR", "Partial Cut", "Cash Drawer Pin 2"],
+    "recommendedSettings": {
+      "charsPerLine": 48,
+      "codePage": 16,
+      "useRsInsteadOfRupee": true,
+      "cutType": "PARTIAL",
+      "drawerPin": 0,
+      "nonLatinMode": "ASCII_FALLBACK"
+    },
+    "notes": "Common in Indian restaurants; set English fallback for Hindi item names unless printing via IMAGE mode."
+  },
+  {
+    "model": "Rongta RP58 / 58mm Counter",
+    "manufacturer": "Rongta",
+    "connections": ["USB"],
+    "paperSizesMm": [58],
+    "testedFeatures": ["Ruler 32 chars", "Bold & Large", "Manual Tear / No Cut"],
+    "recommendedSettings": {
+      "charsPerLine": 32,
+      "codePage": 0,
+      "useRsInsteadOfRupee": true,
+      "cutType": "NONE",
+      "drawerPin": "NONE",
+      "nonLatinMode": "ASCII_FALLBACK"
+    },
+    "notes": "Compact 58mm roll without auto-cutter; use cutType NONE."
+  }
+]

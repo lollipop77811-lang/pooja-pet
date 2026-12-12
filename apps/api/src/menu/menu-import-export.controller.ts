@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
+import { spreadsheetFileFilter } from '../security/security-headers.js';
 import {
   type AuthenticatedUser,
   CurrentUser,
@@ -56,6 +57,7 @@ export class MenuImportExportController {
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: MAX_IMPORT_FILE_BYTES },
+      fileFilter: spreadsheetFileFilter,
     }),
   )
   previewImport(

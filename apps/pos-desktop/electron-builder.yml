@@ -1,0 +1,27 @@
+appId: in.poojapos.desktop
+productName: Pooja POS Desktop
+copyright: Copyright © 2026 Pooja POS
+directories:
+  output: release
+files:
+  - dist/**/*
+  - package.json
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  # Code signing placeholders — set WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD in CI
+  # before distributing to customers, otherwise Windows SmartScreen will warn.
+  signAndEditExecutable: true
+  verifyUpdateCodeSignature: false
+nsis:
+  oneClick: false
+  perMachine: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Pooja POS
+publish:
+  provider: generic
+  url: https://releases.poojapos.in/pos-desktop/win64

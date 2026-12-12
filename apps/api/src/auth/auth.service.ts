@@ -35,6 +35,7 @@ export interface JwtPayload {
   tenantId: string;
   role: string;
   outletId?: string;
+  deviceId?: string;
 }
 
 export interface AuthTokensResponse {
@@ -59,6 +60,7 @@ export interface PinLoginResponse {
     tenantId: string;
     role: string;
     outletId: string;
+    deviceId?: string;
   };
 }
 
@@ -723,6 +725,37 @@ export class AuthService {
 
       await this.rateLimiter.clearPinFailures(tenantId, user.id);
 
+      let verifiedDeviceId: string | undefined;
+      if (dto.deviceId) {
+        const device = await tx.posDevice.findFirst({
+          where: {
+            id: dto.deviceId,
+            tenantId,
+            outletId,
+            revokedAt: null,
+          },
+          select: { id: true, credentialHash: true },
+        });
+        if (
+          !device ||
+          !dto.deviceCredential ||
+          !(await argon2.verify(device.credentialHash, dto.deviceCredential))
+        ) {
+          await this.auditService.record({
+            tenantId,
+            userId: user.id,
+            action: 'AUTH_PIN_LOGIN_FAILED',
+            entityType: 'pos_device',
+            entityId: dto.deviceId,
+            metadata: { outletId, outletCode, username, reason: 'INVALID_OR_REVOKED_DEVICE' },
+            ip,
+            tx,
+          });
+          return { status: 'unauthorized' as const };
+        }
+        verifiedDeviceId = device.id;
+      }
+
       await tx.appUser.update({
         where: { id: user.id },
         data: { lastLoginAt: new Date() },
@@ -739,6 +772,7 @@ export class AuthService {
           outletCode,
           username,
           role: user.role.name,
+          ...(verifiedDeviceId ? { deviceId: verifiedDeviceId } : {}),
         },
         ip,
         tx,
@@ -748,6 +782,7 @@ export class AuthService {
         status: 'ok' as const,
         user,
         roleName: user.role.name,
+        deviceId: verifiedDeviceId,
       };
     });
 
@@ -769,6 +804,7 @@ export class AuthService {
         tenantId,
         role: outcome.roleName,
         outletId,
+        ...(outcome.deviceId ? { deviceId: outcome.deviceId } : {}),
       } satisfies JwtPayload,
       { expiresIn: '12h' },
     );
@@ -782,6 +818,7 @@ export class AuthService {
         tenantId,
         role: outcome.roleName,
         outletId,
+        ...(outcome.deviceId ? { deviceId: outcome.deviceId } : {}),
       },
     };
   }

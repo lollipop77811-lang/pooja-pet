@@ -66,6 +66,16 @@ const mockMenu = {
   settings: { pricesIncludeGst: false },
 };
 
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/health', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ status: 'ok' }),
+    });
+  });
+});
+
 test('POS device setup, PIN login, lock, unlock, and offline guard', async ({ page }) => {
   await page.route('**/api/auth/pin-login', async (route) => {
     await route.fulfill({
@@ -152,11 +162,12 @@ test('POS device setup, PIN login, lock, unlock, and offline guard', async ({ pa
   await page.getByRole('button', { name: 'Unlock POS' }).click();
   await expect(page.getByText('Demo Restaurant')).toBeVisible();
 
-  // 5. Offline blocks new orders
+  // 5. Offline status bar & calm banner while offline ordering remains enabled (Stage 7)
   await page.context().setOffline(true);
   await page.evaluate(() => window.dispatchEvent(new Event('offline')));
-  await expect(page.getByTestId('connection-indicator')).toHaveText('Offline');
-  await expect(page.getByRole('button', { name: /Paneer Tikka/ })).toBeDisabled();
+  await expect(page.getByTestId('connection-indicator')).toContainText('Offline since');
+  await expect(page.getByTestId('offline-calm-banner')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Paneer Tikka/ })).toBeEnabled();
 });
 
 test('creates a takeaway order with variant and add-ons, changes qty, and matches API total', async ({

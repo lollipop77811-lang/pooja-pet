@@ -15,6 +15,7 @@ import type { AuthenticatedUser } from '../auth/decorators/current-user.decorato
 import { computeBusinessDate } from '../orders/orders.service.js';
 import { PrismaMigrateService } from '../prisma/prisma-migrate.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { sanitizeSpreadsheetCell } from '../reports/report-export.util.js';
 import type {
   AttendanceSummaryQueryDto,
   ClockInDto,
@@ -596,9 +597,9 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
 
     for (const member of summary.staff) {
       sheet.addRow([
-        member.name,
-        member.role,
-        ...member.days.map((d) => d.status),
+        sanitizeSpreadsheetCell(member.name),
+        sanitizeSpreadsheetCell(member.role),
+        ...member.days.map((d) => sanitizeSpreadsheetCell(d.status)),
         member.totals.present,
         member.totals.halfDays,
         member.totals.paidLeave,

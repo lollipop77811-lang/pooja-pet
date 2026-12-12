@@ -13,13 +13,44 @@ import {
   fetchCurrentDaySession,
   fetchMenuVersion,
   fetchMyAttendance,
+  fetchOrders,
   fetchPosMenu,
+  fetchTablesStatus,
   listSupportTickets,
   loadPosMenuWithCache,
   type MyAttendanceResponse,
   type PosSupportTicket,
+  refreshPrintingMetadata,
   reprintKot,
+  setOfflineRuntimeContext,
+  syncBatch,
 } from '../data-access/pos-api.ts';
+import {
+  canPrintOffline,
+  getBrowserPaperWidth,
+  getDesktopBridge,
+  getPrintingMode,
+  type PrintingMode,
+  setBrowserPaperWidth,
+  setPrintingMode,
+} from '../offline/desktop-print.ts';
+import {
+  dismissNeedsAttentionCommand,
+  getDeviceConfig,
+  getQueuedCommands,
+  retryNeedsAttentionCommand,
+} from '../offline/command-queue.ts';
+import {
+  getSetting,
+  idbGetAll,
+  OFFLINE_STORES,
+  type QueuedCommandRecord,
+  requestPersistentStorage,
+  setSetting,
+  deleteSetting,
+  type SyncLogRecord,
+} from '../offline/offline-db.ts';
+import { runSyncCycle } from '../offline/sync-worker.ts';
 import {
   connectRealtimeSocket,
   type PrintFailedRealtimePayload,
@@ -89,8 +120,14 @@ export function PosWorkspace({
   }, [perms, showTables]);
 
   const [activeTab, setActiveTab] = useState<PosTab>(availableTabs[0]?.id ?? 'orders');
+
+  useEffect(() => {
+    if (availableTabs.length > 0 && !availableTabs.some((t) => t.id === activeTab)) {
+      setActiveTab(availableTabs[0].id);
+    }
+  }, [availableTabs, activeTab]);
   const [channelCode, setChannelCode] = useState<string>(
-    outlet.businessType === 'CLOUD_KITCHEN' ? 'ONLINE' : 'DINE_IN',
+    outlet.businessType === 'CLOUD_KITCHEN' ? 'TAKEAWAY' : 'DINE_IN',
   );
   const [menu, setMenu] = useState<PosMenuResponse | null>(null);
   const [menuBanner, setMenuBanner] = useState<string | null>(null);
@@ -116,10 +153,128 @@ export function PosWorkspace({
   const [ticketCategory, setTicketCategory] = useState<'BILLING' | 'PRINTING' | 'MENU' | 'ACCOUNT' | 'OTHER'>('OTHER');
   const [ticketMessage, setTicketMessage] = useState('');
   const [ticketBusy, setTicketBusy] = useState(false);
+  const [storageWarning, setStorageWarning] = useState(false);
+  const [queuedCommands, setQueuedCommands] = useState<QueuedCommandRecord[]>([]);
+  const [syncLogs, setSyncLogs] = useState<SyncLogRecord[]>([]);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncProgress, setSyncProgress] = useState<{ current: number; total: number } | null>(null);
+  const [offlineSinceAt, setOfflineSinceAt] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [printingMode, setPrintingModeState] = useState<PrintingMode>(() => getPrintingMode());
+  const [paperWidth, setPaperWidthState] = useState<58 | 80>(() => getBrowserPaperWidth());
+  const [printSettingsOpen, setPrintSettingsOpen] = useState(false);
+  const hasDesktopBridge = useMemo(() => Boolean(getDesktopBridge()), []);
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
   }, []);
+
+  const refreshQueueState = useCallback(async () => {
+    try {
+      const [q, logs, storedLastSync, storedOfflineSince] = await Promise.all([
+        getQueuedCommands(),
+        idbGetAll<SyncLogRecord>(OFFLINE_STORES.SYNC_LOG),
+        getSetting<string>('last_successful_sync_at'),
+        getSetting<string>('offline_since_at'),
+      ]);
+      setQueuedCommands(q);
+      setSyncLogs(logs.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30));
+      setLastSyncedAt(storedLastSync);
+      if (storedOfflineSince) {
+        setOfflineSinceAt(storedOfflineSince);
+      }
+    } catch {
+      // Ignore IDB errors in restricted environments
+    }
+  }, []);
+
+  useEffect(() => {
+    if (connection === 'offline') {
+      void getSetting<string>('offline_since_at').then((existing) => {
+        if (existing) {
+          setOfflineSinceAt(existing);
+        } else {
+          const nowIso = new Date().toISOString();
+          setOfflineSinceAt(nowIso);
+          void setSetting('offline_since_at', nowIso);
+        }
+      });
+    } else {
+      setOfflineSinceAt(null);
+      void deleteSetting('offline_since_at');
+    }
+  }, [connection]);
+
+  useEffect(() => {
+    void requestPersistentStorage().then((res) => {
+      if (res.supported && !res.persisted) {
+        setStorageWarning(true);
+      }
+    });
+    void refreshQueueState();
+  }, [refreshQueueState]);
+
+  useEffect(() => {
+    setOfflineRuntimeContext({
+      outletId: outlet.id,
+      outletCode: outlet.code,
+      menu,
+      settings: outlet.settings,
+    });
+    return () => setOfflineRuntimeContext(null);
+  }, [outlet.id, outlet.code, outlet.settings, menu]);
+
+  const triggerSync = useCallback(async () => {
+    if (connection === 'offline' || syncBusy) return;
+    const device = await getDeviceConfig();
+    if (!device || !device.deviceId || device.deviceId.startsWith('local-')) {
+      await refreshQueueState();
+      return;
+    }
+    setSyncBusy(true);
+    const pendingCount = queuedCommands.filter((c) => c.status === 'PENDING').length;
+    if (pendingCount > 0) {
+      setSyncProgress({ current: 0, total: pendingCount });
+    }
+    try {
+      const outcome = await runSyncCycle({
+        deviceId: device.deviceId,
+        outletId: outlet.id,
+        sendBatch: syncBatch,
+        refreshFromServer: async (oid) => {
+          const [orders, tables] = await Promise.all([
+            fetchOrders(oid),
+            fetchTablesStatus(oid),
+          ]);
+          return { orders, tables };
+        },
+        onProgress: (current, total) => {
+          setSyncProgress({ current, total });
+        },
+      });
+      if (outcome.rejectedCommand) {
+        showToast(`Sync paused: ${outcome.rejectedCommand.type} needs attention`);
+      } else if (outcome.syncedCount > 0 || outcome.flaggedCount > 0) {
+        showToast(
+          `Synced ${outcome.syncedCount} command(s)${outcome.flaggedCount > 0 ? `, ${outcome.flaggedCount} flagged for review` : ''}`,
+        );
+      }
+    } finally {
+      setSyncBusy(false);
+      setSyncProgress(null);
+      await refreshQueueState();
+    }
+  }, [connection, outlet.id, refreshQueueState, showToast, syncBusy]);
+
+  useEffect(() => {
+    if (connection === 'offline') return;
+    void triggerSync();
+    const id = window.setInterval(() => {
+      void triggerSync();
+    }, 15_000);
+    return () => window.clearInterval(id);
+  }, [connection, triggerSync]);
 
   const refreshDaySession = useCallback(async () => {
     if (!perms.has('payment.collect') && !perms.has('report.view')) return;
@@ -133,7 +288,10 @@ export function PosWorkspace({
 
   useEffect(() => {
     void refreshDaySession();
-  }, [refreshDaySession]);
+    if (connection !== 'offline') {
+      void refreshPrintingMetadata(outlet.id);
+    }
+  }, [refreshDaySession, connection, outlet.id]);
 
   useEffect(() => {
     let active = true;
@@ -195,7 +353,11 @@ export function PosWorkspace({
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
+  const canLoadMenu =
+    perms.has('order.create') || perms.has('menu.edit') || perms.has('item.toggle');
+
   const loadMenu = useCallback(async () => {
+    if (!canLoadMenu) return;
     setMenuError(null);
     try {
       const result = await loadPosMenuWithCache(outlet.id, channelCode, (cached) => {
@@ -205,7 +367,7 @@ export function PosWorkspace({
     } catch (err) {
       setMenuError(err instanceof Error ? err.message : 'Failed to load menu');
     }
-  }, [outlet.id, channelCode]);
+  }, [canLoadMenu, outlet.id, channelCode]);
 
   useEffect(() => {
     void loadMenu();
@@ -213,6 +375,7 @@ export function PosWorkspace({
 
   // Poll menu version every 60 seconds
   useEffect(() => {
+    if (!canLoadMenu) return;
     const timer = window.setInterval(async () => {
       if (connection === 'offline') return;
       try {
@@ -227,47 +390,120 @@ export function PosWorkspace({
       }
     }, 60_000);
     return () => window.clearInterval(timer);
-  }, [outlet.id, channelCode, connection, menu]);
+  }, [canLoadMenu, outlet.id, channelCode, connection, menu]);
 
-  const connectionBadge =
-    connection === 'online'
-      ? { label: 'Online', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' }
-      : connection === 'slow'
-        ? { label: 'Slow', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/40' }
-        : { label: 'Offline', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/40' };
+  const needsAttentionCount = queuedCommands.filter(
+    (c) => c.status === 'NEEDS_ATTENTION',
+  ).length;
+
+  const formatShortTime = (iso: string | null) => {
+    if (!iso) return '';
+    try {
+      return new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).format(new Date(iso));
+    } catch {
+      return '';
+    }
+  };
+
+  const oldestQueuedMs = queuedCommands.reduce<number | null>((min, c) => {
+    const ms = new Date(c.createdAt).getTime();
+    if (!Number.isFinite(ms)) return min;
+    return min === null || ms < min ? ms : min;
+  }, null);
+  const offlineStartMs =
+    offlineSinceAt && Number.isFinite(new Date(offlineSinceAt).getTime())
+      ? Math.min(
+          new Date(offlineSinceAt).getTime(),
+          oldestQueuedMs ?? Number.POSITIVE_INFINITY,
+        )
+      : oldestQueuedMs;
+  const offlineHours =
+    connection === 'offline' && offlineStartMs
+      ? (Date.now() - offlineStartMs) / 3_600_000
+      : 0;
+
+  const statusBarBadge =
+    needsAttentionCount > 0
+      ? {
+          label: `Needs attention (${needsAttentionCount})`,
+          cls: 'bg-rose-500/20 text-rose-200 border-rose-500/60',
+        }
+      : syncProgress
+        ? {
+            label: `Syncing ${syncProgress.current} of ${syncProgress.total}`,
+            cls: 'bg-sky-500/20 text-sky-200 border-sky-500/50',
+          }
+        : connection === 'offline'
+          ? {
+              label: `Offline since ${formatShortTime(offlineSinceAt) || 'now'}`,
+              cls: 'bg-amber-500/20 text-amber-200 border-amber-500/50',
+            }
+          : connection === 'slow'
+            ? {
+                label: 'Slow connection',
+                cls: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+              }
+            : {
+                label:
+                  queuedCommands.length > 0
+                    ? `Online · Queue (${queuedCommands.length})`
+                    : 'Online',
+                cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+              };
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100">
       {/* Top Bar */}
       <header className="h-16 px-4 border-b border-slate-800 bg-slate-900 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="font-bold text-lg text-white truncate">{outlet.name}</span>
+        <div className="flex items-center gap-3 shrink-0">
+          <span className="font-bold text-lg text-white shrink-0">{outlet.name}</span>
           <span className="px-2.5 py-1 rounded-md bg-slate-800 text-xs font-mono text-slate-300">
             {outlet.code}
           </span>
-          <span
+          <button
+            type="button"
             data-testid="connection-indicator"
-            className={`px-3 py-1 rounded-full border text-xs font-semibold ${connectionBadge.cls}`}
+            onClick={() => {
+              void refreshQueueState();
+              setSyncModalOpen(true);
+            }}
+            className={`px-3 py-1 rounded-full border text-xs font-semibold cursor-pointer ${statusBarBadge.cls}`}
           >
-            {connectionBadge.label}
-          </span>
+            {statusBarBadge.label}
+          </button>
         </div>
 
         <nav className="flex items-center gap-2">
-          {availableTabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`h-11 px-4 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
-                activeTab === tab.id
-                  ? 'bg-orange-500 text-slate-950'
-                  : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+          {availableTabs.map((tab) => {
+            const onlineOnlyTab = tab.id === 'day-close' || tab.id === 'availability';
+            const disabledOffline = connection === 'offline' && onlineOnlyTab;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                disabled={disabledOffline}
+                onClick={() => setActiveTab(tab.id)}
+                title={disabledOffline ? 'Needs internet' : undefined}
+                className={`h-11 px-4 rounded-xl text-sm font-semibold transition-colors ${
+                  disabledOffline
+                    ? 'bg-slate-900 text-slate-500 border border-slate-800 cursor-not-allowed'
+                    : activeTab === tab.id
+                      ? 'bg-orange-500 text-slate-950 cursor-pointer'
+                      : 'bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer'
+                }`}
+              >
+                {tab.label}
+                {disabledOffline && (
+                  <span className="ml-1.5 text-[10px] text-amber-400">Needs internet</span>
+                )}
+              </button>
+            );
+          })}
         </nav>
 
         <div className="flex items-center gap-2">
@@ -290,6 +526,23 @@ export function PosWorkspace({
           </div>
           <button
             type="button"
+            data-testid="printing-mode-btn"
+            onClick={() => setPrintSettingsOpen(true)}
+            className={`hidden md:inline-flex h-11 px-3 rounded-xl border text-xs font-semibold items-center cursor-pointer ${
+              connection === 'offline' && !canPrintOffline(printingMode)
+                ? 'border-amber-600 bg-amber-950/60 text-amber-200'
+                : 'border-slate-700 hover:bg-slate-800 text-slate-300'
+            }`}
+          >
+            Print:{' '}
+            {printingMode === 'DESKTOP_APP'
+              ? 'Desktop'
+              : printingMode === 'CLOUD'
+                ? 'Cloud'
+                : `Browser ${paperWidth}mm`}
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setHelpOpen(true);
               void listSupportTickets().then(setTickets).catch(() => undefined);
@@ -307,8 +560,20 @@ export function PosWorkspace({
           </button>
           <button
             type="button"
-            onClick={onSwitchUser}
-            className="h-11 px-4 rounded-xl border border-slate-700 hover:bg-slate-800 text-sm font-semibold text-orange-300 cursor-pointer"
+            onClick={() => {
+              if (queuedCommands.length > 0) {
+                showToast(
+                  `Cannot switch user or log out while ${queuedCommands.length} unsynced command(s) remain`,
+                );
+                return;
+              }
+              onSwitchUser();
+            }}
+            className={`h-11 px-4 rounded-xl border text-sm font-semibold ${
+              queuedCommands.length > 0
+                ? 'border-slate-800 text-slate-500 cursor-not-allowed'
+                : 'border-slate-700 hover:bg-slate-800 text-orange-300 cursor-pointer'
+            }`}
           >
             Switch User
           </button>
@@ -346,14 +611,75 @@ export function PosWorkspace({
         </div>
       )}
 
+      {storageWarning && (
+        <div
+          role="alert"
+          data-testid="persistent-storage-warning"
+          className="bg-amber-950 border-b border-amber-700 px-4 py-2.5 flex items-center justify-between text-xs text-amber-100"
+        >
+          <span>
+            Warning: Browser refused persistent storage. Clearing browser data may delete unsynced offline bills — notify a manager.
+          </span>
+          <button
+            type="button"
+            onClick={() => setStorageWarning(false)}
+            className="underline font-semibold cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {connection === 'offline' && (
         <div
           role="status"
-          className="bg-rose-950 border-b border-rose-800 px-4 py-3 text-sm font-medium text-rose-100"
+          data-testid="offline-calm-banner"
+          className="bg-slate-900 border-b border-amber-700/60 px-4 py-2.5 text-sm font-medium text-amber-100"
         >
-          You are offline — new orders are blocked until connection returns (offline ordering arrives in Stage 7).
+          Offline: you can keep taking orders and printing bills. Kitchen screen and reports will update when the internet is back.
         </div>
       )}
+
+      {connection === 'offline' && !canPrintOffline(printingMode) && (
+        <div
+          role="alert"
+          data-testid="offline-cloud-print-warning"
+          className="bg-amber-950 border-b border-amber-700 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-100"
+        >
+          <span>
+            Printing mode is set to Cloud (print agent) and cannot print while offline. Switch to Browser printing or use the Windows Desktop App.
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setPrintingMode('BROWSER');
+              setPrintingModeState('BROWSER');
+              showToast('Switched printing mode to Browser fallback');
+            }}
+            className="rounded-lg bg-amber-500 hover:bg-amber-400 px-3 py-1.5 font-bold text-slate-950 cursor-pointer"
+          >
+            Switch to Browser Print
+          </button>
+        </div>
+      )}
+
+      {offlineHours >= 20 ? (
+        <div
+          role="alert"
+          data-testid="offline-20h-warning"
+          className="bg-rose-950 border-b border-rose-700 px-4 py-2.5 text-sm font-semibold text-rose-100"
+        >
+          Urgent: This device has been offline for over 20 hours. Offline commands older than 48 hours will be rejected by the server — reconnect immediately to sync.
+        </div>
+      ) : offlineHours >= 8 ? (
+        <div
+          role="alert"
+          data-testid="offline-8h-warning"
+          className="bg-amber-950 border-b border-amber-700 px-4 py-2.5 text-sm font-medium text-amber-100"
+        >
+          Warning: This device has been offline for more than 8 hours. Connect to the internet soon so queued orders and bills can sync.
+        </div>
+      ) : null}
 
       {daySession &&
         daySession.status === 'NOT_OPENED' &&
@@ -552,7 +878,7 @@ export function PosWorkspace({
             me={me}
             outlet={outlet}
             onSwitchUser={onSwitchUser}
-            onExitToPos={() => setActiveTab('orders')}
+            onExitToPos={perms.has('order.create') ? () => setActiveTab('orders') : undefined}
           />
         )}
 
@@ -598,6 +924,236 @@ export function PosWorkspace({
             onDismiss={() => setOpenDayModalRequested(false)}
           />
         )}
+      {printSettingsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+        >
+          <div className="w-full max-w-xl rounded-2xl border border-slate-700 bg-slate-900 p-6 text-white space-y-4 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Device Printing Mode &amp; Setup Guide</h2>
+              <button
+                type="button"
+                onClick={() => setPrintSettingsOpen(false)}
+                className="text-sm text-slate-400 hover:text-white cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase text-slate-400">
+                Active Printing Mode
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  disabled={!hasDesktopBridge}
+                  onClick={() => {
+                    setPrintingMode('DESKTOP_APP');
+                    setPrintingModeState('DESKTOP_APP');
+                  }}
+                  className={`rounded-xl border p-3 text-left text-xs ${
+                    printingMode === 'DESKTOP_APP'
+                      ? 'border-orange-500 bg-orange-500/15 text-orange-200'
+                      : 'border-slate-700 bg-slate-950/50 text-slate-300'
+                  } disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer`}
+                >
+                  <p className="font-bold">Desktop App</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    {hasDesktopBridge
+                      ? 'Silent LAN/USB ESC/POS (works offline)'
+                      : 'Install Windows Desktop App'}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrintingMode('CLOUD');
+                    setPrintingModeState('CLOUD');
+                  }}
+                  className={`rounded-xl border p-3 text-left text-xs cursor-pointer ${
+                    printingMode === 'CLOUD'
+                      ? 'border-orange-500 bg-orange-500/15 text-orange-200'
+                      : 'border-slate-700 bg-slate-950/50 text-slate-300'
+                  }`}
+                >
+                  <p className="font-bold">Cloud Print Agent</p>
+                  <p className="text-[11px] text-amber-300 mt-0.5">
+                    Online only (uses outlet print agent)
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrintingMode('BROWSER');
+                    setPrintingModeState('BROWSER');
+                  }}
+                  className={`rounded-xl border p-3 text-left text-xs cursor-pointer ${
+                    printingMode === 'BROWSER'
+                      ? 'border-orange-500 bg-orange-500/15 text-orange-200'
+                      : 'border-slate-700 bg-slate-950/50 text-slate-300'
+                  }`}
+                >
+                  <p className="font-bold">Browser Print</p>
+                  <p className="text-[11px] text-emerald-300 mt-0.5">
+                    Works offline via Chrome print
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            {printingMode === 'BROWSER' && (
+              <div className="flex items-center gap-3 text-xs">
+                <span className="text-slate-400 font-semibold">Thermal Paper Width:</span>
+                {([80, 58] as const).map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    onClick={() => {
+                      setBrowserPaperWidth(w);
+                      setPaperWidthState(w);
+                    }}
+                    className={`rounded-lg px-3 py-1.5 font-semibold cursor-pointer ${
+                      paperWidth === w
+                        ? 'bg-orange-500 text-slate-950'
+                        : 'bg-slate-800 text-slate-200'
+                    }`}
+                  >
+                    {w}mm
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-3 text-xs text-slate-300">
+              <p className="font-bold text-white">Browser Thermal Printer Setup Guide</p>
+              <div>
+                <p className="font-semibold text-orange-300">Chrome on Android</p>
+                <ol className="list-decimal ml-4 mt-1 space-y-1 text-slate-400">
+                  <li>Install your thermal printer&apos;s Android Print Service app (or Bluetooth/USB print plugin) and enable it in Android Settings &rarr; Printing.</li>
+                  <li>Tap Print in the POS to open Android&apos;s print preview, select your thermal printer, and choose 58mm or 80mm paper size with zero margins.</li>
+                </ol>
+              </div>
+              <div>
+                <p className="font-semibold text-orange-300">Chrome on Windows (Skip Dialog)</p>
+                <ol className="list-decimal ml-4 mt-1 space-y-1 text-slate-400">
+                  <li>Install the thermal printer driver (or Generic / Text Only) and set its default paper size to 80mm or 58mm in Windows Printing Preferences.</li>
+                  <li>To skip the print dialog completely, launch Chrome with kiosk printing: <code className="text-slate-200">chrome.exe --kiosk-printing</code>.</li>
+                </ol>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {syncModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+        >
+          <div className="w-full max-w-xl rounded-2xl border border-slate-700 bg-slate-900 p-6 text-white space-y-4 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold">Offline Sync Panel</h2>
+                <p className="text-xs text-slate-400" data-testid="last-successful-sync">
+                  Last successful sync:{' '}
+                  {lastSyncedAt
+                    ? new Date(lastSyncedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+                    : 'Not yet synced'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={connection === 'offline' || syncBusy}
+                  onClick={() => void triggerSync()}
+                  className="rounded-lg bg-orange-500 hover:bg-orange-400 disabled:opacity-40 px-3 py-1.5 text-xs font-bold text-slate-950 cursor-pointer"
+                >
+                  {syncBusy ? 'Syncing...' : connection === 'offline' ? 'Needs internet' : 'Sync Now'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSyncModalOpen(false)}
+                  className="text-sm text-slate-400 hover:text-white cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            {queuedCommands.length === 0 ? (
+              <p className="text-sm text-slate-400">All commands synced. Queue is empty.</p>
+            ) : (
+              <div className="space-y-2">
+                {queuedCommands.map((cmd) => (
+                  <div
+                    key={cmd.clientId}
+                    className={`rounded-xl border p-3 text-xs space-y-1.5 ${
+                      cmd.status === 'NEEDS_ATTENTION'
+                        ? 'border-rose-700 bg-rose-950/40'
+                        : 'border-slate-700 bg-slate-950/60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold">
+                        #{cmd.seq} · {cmd.type}
+                      </span>
+                      <span
+                        className={
+                          cmd.status === 'NEEDS_ATTENTION' ? 'text-rose-300 font-semibold' : 'text-amber-300'
+                        }
+                      >
+                        {cmd.status}
+                      </span>
+                    </div>
+                    {cmd.lastError && <p className="text-rose-200">{cmd.lastError}</p>}
+                    {cmd.status === 'NEEDS_ATTENTION' && (
+                      <div className="flex gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void retryNeedsAttentionCommand(cmd.clientId)
+                              .then(() => refreshQueueState())
+                              .then(() => triggerSync());
+                          }}
+                          className="rounded-lg bg-amber-500 px-2.5 py-1 text-slate-950 font-semibold cursor-pointer"
+                        >
+                          Retry
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void dismissNeedsAttentionCommand(cmd.clientId).then(() =>
+                              refreshQueueState(),
+                            );
+                          }}
+                          className="rounded-lg border border-rose-600 px-2.5 py-1 text-rose-200 font-semibold cursor-pointer"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {syncLogs.length > 0 && (
+              <div className="border-t border-slate-800 pt-3 space-y-1">
+                <p className="text-xs font-semibold text-slate-400 uppercase">Recent Sync Log</p>
+                {syncLogs.map((log) => (
+                  <div key={log.id} className="flex justify-between gap-2 text-xs text-slate-300">
+                    <span className="truncate">{log.message}</span>
+                    <span className="text-slate-500 shrink-0">{log.outcome}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       {helpOpen && (
         <div
           role="dialog"

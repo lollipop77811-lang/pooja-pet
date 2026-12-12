@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildDayCloseDocument,
+  buildDiagnosticsTestPage,
   buildKotDocument,
   buildReceiptDocument,
   getLineWidth,
@@ -298,5 +299,45 @@ describe('packages/receipt', () => {
     expect(html).toContain('Cashier One');
     expect(html).toContain('Manager One');
     expect(html).not.toContain('Customer');
+  });
+
+  it('builds diagnostics test page with ruler, code pages, Hindi, QR, cut, and drawer kick', () => {
+    const buf = buildDiagnosticsTestPage({
+      printerName: 'Counter 80mm',
+      paperWidth: 80,
+      charsPerLine: 44,
+    });
+    const text = buf.toString('utf8');
+    expect(text).toContain('PRINTER DIAGNOSTICS');
+    expect(text).toContain('1. RULER (44 chars / 80mm)');
+    expect(text).toContain('CP437 (0)');
+    expect(text).toContain('WPC1252 (16)');
+    expect(text).toContain('पनीर टिक्का');
+    expect(text).toContain('Scan QR above');
+    expect(buf.includes(Buffer.from([0x1d, 0x56, 0x42, 0x00]))).toBe(true); // cut
+    expect(buf.includes(Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa]))).toBe(true); // drawer pin 2
+  });
+
+  it('respects custom codePage, cutType, and drawerPin in toEscPos', () => {
+    const doc = buildKotDocument({
+      outletName: 'Test Kitchen',
+      kotNumber: 1,
+      orderNumber: 'ORD-1',
+      orderType: 'TAKEAWAY',
+      stationName: 'Main',
+      sentAt: new Date('2026-12-10T05:00:00Z'),
+      items: [{ itemName: 'Paneer Tikka', qty: 1 }],
+    });
+    const buf = toEscPos(doc, {
+      paperWidth: 80,
+      charsPerLine: 42,
+      codePage: 16,
+      cutType: 'FULL',
+      drawerPin: 1,
+      openCashDrawer: true,
+    });
+    expect(buf.includes(Buffer.from([0x1b, 0x74, 16]))).toBe(true);
+    expect(buf.includes(Buffer.from([0x1d, 0x56, 0x41, 0x00]))).toBe(true); // full cut
+    expect(buf.includes(Buffer.from([0x1b, 0x70, 0x01, 0x19, 0xfa]))).toBe(true); // drawer pin 5
   });
 });

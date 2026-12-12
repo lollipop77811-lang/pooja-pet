@@ -7,7 +7,7 @@ import type {
   PosOrderSummary,
 } from '@restaurant-saas/shared-types';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ApiError } from '../data-access/http.ts';
+import { ApiError, getConnectionState } from '../data-access/http.ts';
 import {
   applyDiscount,
   billOrder,
@@ -18,6 +18,11 @@ import {
   settleOrder,
   updateServiceCharge,
 } from '../data-access/pos-api.ts';
+import {
+  getBrowserPaperWidth,
+  printInvoiceDesktopOrFallback,
+  printThermalHtmlInBrowser,
+} from '../offline/desktop-print.ts';
 import { DiscountDialog } from './DiscountDialog.tsx';
 import { ManagerApprovalModal } from './ManagerApprovalModal.tsx';
 
@@ -137,6 +142,20 @@ export function BillingScreen({
 
   const triggerReceiptPrint = async (invoiceId: string, reprint = false) => {
     try {
+      if (order) {
+        const res = await printInvoiceDesktopOrFallback({
+          order,
+          outlet,
+          isReprint: reprint,
+          isOffline: getConnectionState() === 'offline',
+          cloudPrint: () => printInvoice(invoiceId, { reprint }),
+        });
+        if (res.mode === 'BROWSER' && res.html) {
+          printThermalHtmlInBrowser(res.html, getBrowserPaperWidth());
+        }
+        setPrintMessage({ kind: 'ok', text: res.message });
+        return;
+      }
       const res = await printInvoice(invoiceId, { reprint });
       if (res.mode === 'BROWSER') {
         printHtmlInBrowser(res.html);

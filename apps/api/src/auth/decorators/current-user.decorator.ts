@@ -7,6 +7,7 @@ export interface AuthenticatedUser {
   role: string;
   permissions: string[];
   outletId?: string;
+  deviceId?: string;
   impersonatedBy?: string;
   impersonatedByName?: string;
   impersonationMode?: 'READ_ONLY' | 'FULL';

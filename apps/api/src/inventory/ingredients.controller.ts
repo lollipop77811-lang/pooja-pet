@@ -17,6 +17,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
+import { spreadsheetFileFilter } from '../security/security-headers.js';
 import {
   type AuthenticatedUser,
   CurrentUser,
@@ -67,7 +68,10 @@ export class IngredientsController {
   @HttpCode(HttpStatus.OK)
   @RequirePermission('stock.manage')
   @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }),
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024 },
+      fileFilter: spreadsheetFileFilter,
+    }),
   )
   previewImport(
     @CurrentUser() user: AuthenticatedUser,

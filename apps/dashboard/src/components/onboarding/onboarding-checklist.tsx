@@ -11,7 +11,7 @@ export function OnboardingChecklist({
     return null;
   }
 
-  const posUrl = `${(process.env.NEXT_PUBLIC_POS_URL || "http://localhost:5173").replace(/\/+$/, "")}${
+  const posUrl = `${(process.env.NEXT_PUBLIC_POS_URL || "http://localhost:3004").replace(/\/+$/, "")}${
     checklist.outletCode ? `?outlet=${encodeURIComponent(checklist.outletCode)}` : ""
   }`;
 

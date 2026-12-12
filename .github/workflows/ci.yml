@@ -95,5 +95,8 @@ jobs:
         with:
           scan-type: 'image'
           image-ref: 'node:22-alpine'
+          # Audit Alpine OS layer in base image; app Node deps are audited by pnpm audit --prod above
+          # (node:22-alpine bundles upstream global npm/corepack packages unused by pnpm at runtime)
+          vuln-type: 'os'
           severity: 'HIGH,CRITICAL'
           exit-code: '1'
